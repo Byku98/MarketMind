@@ -1,4 +1,4 @@
-# MarketPulse — Session Log (newest first)
+# MarketMind — Session Log (newest first)
 
 Format per entry:
 
@@ -9,6 +9,50 @@ Format per entry:
 **Branch state:** branch / clean or dirty
 **Next:** entry points for the next session
 ```
+
+## 2026-11-29 — Grilling closed, Phase 0 agent scaffold, writing-for-agents pass
+
+**Done:**
+- Grilling rounds 4–5 settled the remaining questions (Q2, Q7–Q9, Q12–Q14,
+  Q17–Q20, Q22, Q25–Q26, Q28) → **design tree closed 2026-11-29**
+  (`docs/planning/design-tree.md`); only Q21 deferred + 2 user actions remain
+- Phase 0 scaffold committed (057b20e): agents `.opencode/agent/marketmind.md`,
+  `market-scout.md`, `investor.md`; skill
+  `.opencode/skills/market-source-research/SKILL.md`; repo conventions
+  `AGENTS.md` (identity, hard invariants incl. token economy + Discord-first
+  delivery, secrets + deploy conventions); README status pointer
+- Naming settled (Q28): tool/repo = **MarketMind**, remote = `Byku98/MarketMind`,
+  site = marketmind.tomaszbyczek.pl (this log's title updated accordingly)
+- market-scout shortlist locked: `docs/planning/sources-shortlist.md` — 8
+  myfund public portfolios (default set) + RSS portals (bankier, parkiet,
+  money.pl, strefainwestorow, GPW official, comparic, CNBC, Yahoo per-ticker,
+  SA market_currents) + open verification debts
+- Writing-for-agents pass (997c411): AGENTS.md identity de-sedimented
+  (conflicting site URLs → single Identity block), negation-style rules in
+  scout/investor/skill flipped to positive targets, marketmind.md deduplicated
+  against AGENTS.md invariants, scout pointed at sources-shortlist.md as the
+  settled set
+- TODO.md rewritten with round-4/5 settled lists + Phase 0 checkboxes;
+  2026-11-27 session's uncommitted scaffold committed and pushed with it
+
+**Gotchas:**
+- Agent docs sedimented the same day they were written — conflicting site
+  URLs, negation phrasing, duplication vs AGENTS.md invariants; a full
+  writing-for-agents pass was needed before any code exists
+- Naming churn left residue: README.md still says "MarketPulse" and the local
+  folder is `MarketPulse/` while AGENTS.md mandates MarketMind everywhere;
+  tracked in TODO
+- Hidden `.opencode/` dir is invisible to glob-style file searches — read
+  memory files directly by path
+
+**Branch state:** main @ 997c411, clean, pushed (origin = Byku98/MarketMind)
+
+**Next:** user actions first (P1 blockers): Discord server + `daily-briefing`
+webhook; myfund account + REST API key (also unblocks holdings verification).
+Then Phase 1 repo skeleton (FastAPI + SQLite WAL, secrets table, collector
+stubs against the shortlist). P2: glossary + first ADRs (SQLite, token
+economy, Discord-first delivery); vision-doc rewrite (sections 2, 5, 7, 10 +
+Discord-first delivery).
 
 ## 2026-11-27 — Planning: grilled design tree, global session skills, file scaffold
 

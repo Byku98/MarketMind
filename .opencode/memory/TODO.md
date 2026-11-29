@@ -49,6 +49,8 @@ Priority scale: 1 = now, 2 = next, 3 = later.
 - [x] **P1** AGENTS.md repo conventions — created 2026-11-29
 - [ ] **P2** myfund account setup: user creates/logs into account, generates
       REST API key, verifies subscription tier (MCP needs Basic+)
+- [ ] **P2** Naming residue per Q28 (MarketMind everywhere): README.md still
+      says "MarketPulse"; local folder `MarketPulse/` rename when convenient
 - [ ] **P2** Glossary (domain-modeling) + first ADRs (SQLite, token economy,
       Discord-first delivery)
 - [ ] **P3** Vision-doc rewrite (sections 2, 5, 7, 10 + Discord-first delivery)
