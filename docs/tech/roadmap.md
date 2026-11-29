@@ -189,6 +189,19 @@ Goal: deployed on SEOHost, updated by tag, observable. Depends on Phase 1–4.
       touch `data/`, `.env`, `logs/`) → smoke `/health`; credentials as
       masked+protected CI variables; tag = release button. Port from
       `../NetVisor` pipeline.
+
+**Branching & release rules** (codified 2026-11-29):
+
+- Trunk-based: `main` is the only long-lived branch; no `develop`, no
+  environment branches.
+- `main` protected — no force-push, no deletion; direct push allowed (solo);
+  short-lived `feat/`/`fix/` branches for risky/multi-commit work, deleted
+  after merge.
+- Release = semver tag `vX.Y.Z` pushed on `main`. Branch heads never deploy.
+  Hotfix = commit to `main`, bump patch tag. Release artifacts kept for
+  rollback (redeploy previous artifact).
+- Secrets never enter git on any branch: `.env` exists only on the server;
+  runtime secrets live in the encrypted DB / env vars.
 - [ ] **5.3 Rollback drill** — redeploy previous release artifact once,
       deliberately, documented.
 - [ ] **5.4 Monitoring** — collection-failure alert, briefing-silence alert

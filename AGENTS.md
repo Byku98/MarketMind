@@ -51,6 +51,9 @@ FTP-only CI deploy).
   are deleted on sight — a test earns its place by catching something, or
   it doesn't exist.
 - Commits: conventional (`feat:`, `fix:`, `docs:`, `chore:`).
+- **Branching**: trunk-based — `main` only, protected (no force-push/deletion),
+  direct push allowed (solo); short-lived `feat/`/`fix/` branches for risky
+  work; tags `vX.Y.Z` on `main` = release button. Full rules: roadmap 5.2.
 - **Plan sync**: `docs/tech/roadmap.md` is the plan and `docs/planning/design-tree.md`
   holds the decisions. Any scope or plan change updates roadmap + design tree +
   TODO.md in the same commit, and is mirrored to GitHub milestones/issues
