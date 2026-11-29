@@ -43,6 +43,13 @@ FTP-only CI deploy).
 ## Conventions
 
 - Code, comments, commits, docs: English. With the user: casual English.
+- **Tests are minimal and high-signal** — every test guards a real failure
+  mode: app boot, `/health`, secrets round-trip, migration cleanliness,
+  collector failure isolation, briefing-not-silent. The pytest gate stays
+  green with the smallest set that proves those paths. Coverage quotas,
+  blanket CRUD tests, and tests that only restate what types already prove
+  are deleted on sight — a test earns its place by catching something, or
+  it doesn't exist.
 - Commits: conventional (`feat:`, `fix:`, `docs:`, `chore:`).
 - **Plan sync**: `docs/tech/roadmap.md` is the plan and `docs/planning/design-tree.md`
   holds the decisions. Any scope or plan change updates roadmap + design tree +
