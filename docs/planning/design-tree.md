@@ -109,18 +109,19 @@ MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 │   │   name kept, solo (user + agent collaborator)
 │   └── ❓ Q21 CI: port NetVisor pipeline to GitHub Actions — deferred,
 │       "we'll see as we go"
-└── Build order
+└── Build order → detailed plan with exit criteria lives in
+    │   `docs/tech/roadmap.md` (the plan; update statuses there)
     ├── Phase 0: workspace agents/subagents + skills (myfund MCP wiring,
-    │   market-source-research), repo conventions (AGENTS.md, ADRs, glossary)
-    ├── Phase 1: foundation (FastAPI, admin config page + auth, SQLite,
-    │   config/secrets)
-    ├── Phase 2: collectors (GPW XLS, RSS pipeline, myfund REST sync)
+    │   market-source-research), repo conventions — DONE except glossary,
+    │   ADRs, myfund key
+    ├── Phase 1: foundation (architecture doc, FastAPI, secrets, SQLite, admin auth)
+    ├── Phase 2: collectors (GPW XLS, RSS pipeline, myfund REST sync, NBP)
     ├── Phase 3: AI intelligence (token-tiered pipeline, company analysis,
     │   daily briefing → Discord webhook)
-    ├── Phase 4: public landing page (sanitized showcase)
-    ├── Phase 5: ops (CI, deploy, monitoring)
+    ├── Phase 4: web surfaces (sanitized landing + admin config UI)
+    ├── Phase 5: ops (Passenger packaging, CI/deploy, monitoring)
     └── Deferred: dashboard, Discord bot/community, prediction ledger, RAG,
-        bonds macro layer (Q25 low priority), US ETF breadth, OKI live (2027)
+        bonds macro layer (Q25 low priority), OKI live (2027)
 ```
 
 ## Open questions (current frontier)
