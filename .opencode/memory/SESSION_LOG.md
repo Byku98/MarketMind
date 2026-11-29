@@ -10,6 +10,39 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-11-29 (evening) — Roadmap built, GitHub planning migration, repo conventions
+
+**Done:**
+- `docs/tech/roadmap.md` created — the plan of record: all phases with
+  per-task exit criteria, deferred backlog, tracking rules (a1ccf08, cadd31b);
+  design tree "Build order" now points to the roadmap as the plan
+- Planning migrated to GitHub: 7 milestones (Phase 0–5 + deferred backlog) +
+  20 issues (#1–#20), all open — verified live via `gh` at session close;
+  plan-sync rule (roadmap + design tree + TODO in one commit, mirrored to
+  milestones/issues) added to AGENTS.md + marketmind agent
+- Frontend stack recorded in design tree Q19: TypeScript + Vite + React,
+  static export served by LiteSpeed, TradingView Lightweight Charts (804abeb)
+- AGENTS.md conventions: minimal high-signal tests — no coverage quotas or
+  test bloat (d8552b1); trunk-based branching, protected `main`, tag
+  `vX.Y.Z` = release button, rules in roadmap 5.2 (74faf00)
+- Ship-on-trunk rule added to marketmind agent scope (f70fb50)
+- TODO updated: roadmap item marked done; glossary/ADRs split out as P1
+  Phase 1 kickoff (issues #3/#4)
+
+**Gotchas:**
+- Hidden `.opencode/` dir again invisible to glob search at close-out —
+  read memory files directly by path (recurring)
+- Design tree build-order had to be restructured once the roadmap took over
+  as plan of record — avoid duplicating plan detail in both files
+
+**Branch state:** main @ f70fb50, clean, pushed (origin = Byku98/MarketMind)
+
+**Next:** Phase 1 kickoff — `docs/tech/architecture.md` + ADRs 0001–0004
+(issues #3/#4), then repo skeleton + gates + `/health` (issue #5). User P1
+actions still open: Discord server + `daily-briefing` webhook; myfund
+account + REST API key (also unblocks issue #13 and holdings verification).
+Glossary pass (issue #1) P1; vision-doc rewrite P3.
+
 ## 2026-11-29 — Grilling closed, Phase 0 agent scaffold, writing-for-agents pass
 
 **Done:**
