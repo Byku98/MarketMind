@@ -57,7 +57,9 @@ MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 │   ├── ✅ Q10 Single FastAPI app + in-process APScheduler (shared hosting —
 │   │   no Docker, no separate worker)
 │   ├── ✅ Q18 DB: SQLite (WAL), schema written Postgres-migratable
-│   ├── ✅ Q19 Frontend split:
+│   ├── ✅ Q19 Frontend: TypeScript + Vite + React, static export served by
+│   │   LiteSpeed; charts = TradingView Lightweight Charts (dashboard phase).
+│   │   Delivery split:
 │   │   • Public page (no login): shows ONLY sources used, cool fetchable
 │   │     info, briefings derived from checked public myfund portfolios —
 │   │     recruiter-facing showcase ("whoa nice tool"). NO specific details.
