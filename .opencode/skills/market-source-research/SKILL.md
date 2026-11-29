@@ -47,5 +47,5 @@ evidence in the report; a verdict without evidence is a guess.
 - ⚠️ usable with stated caveats
 - ❌ dead, blocked, off-topic, or unverifiable — say why
 
-Flag anything unverifiable instead of guessing. Never mark a source ✅ from
-memory alone.
+Flag unverifiable items as gaps; a ✅ verdict requires a live check — evidence
+or it didn't happen.
