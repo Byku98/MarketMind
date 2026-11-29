@@ -37,6 +37,10 @@ instead of 8 hours of web reading).
   `docs/tech/roadmap.md`, `docs/planning/design-tree.md`, and TODO.md
   together in one commit, and mirror the change to GitHub milestones/issues —
   the roadmap's Tracking section defines the rules.
+- **Ship on trunk.** Work lands on `main` (short-lived `feat/`/`fix/` branches
+  for risky work); a semver tag `vX.Y.Z` pushed on `main` is the deploy
+  button. Full branching + release rules: `AGENTS.md` conventions and
+  roadmap 5.2.
 
 ## Ground rules
 
