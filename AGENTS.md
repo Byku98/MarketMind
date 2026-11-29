@@ -44,6 +44,11 @@ FTP-only CI deploy).
 
 - Code, comments, commits, docs: English. With the user: casual English.
 - Commits: conventional (`feat:`, `fix:`, `docs:`, `chore:`).
+- **Plan sync**: `docs/tech/roadmap.md` is the plan and `docs/planning/design-tree.md`
+  holds the decisions. Any scope or plan change updates roadmap + design tree +
+  TODO.md in the same commit, and is mirrored to GitHub milestones/issues
+  (milestone per phase, issue per task; close an issue only when its exit
+  condition passes).
 - ADRs in `docs/adr/` (numbered); glossary in `docs/glossary.md` when created.
 - Deploys: FTP(S) upload-only — `data/`, `.env`, `logs/` stay untouched on
   the server; manual DirectAdmin restart; smoke check `/health`.

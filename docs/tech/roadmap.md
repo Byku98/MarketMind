@@ -1,12 +1,18 @@
 # MarketMind — Build Roadmap
 
-The plan. Design tree holds the decisions; this file holds the sequence.
-Each phase ends with explicit exit criteria — a phase is done when all of
-them pass, not when the code exists. Update statuses as we go
-(`[x]` done, `[~]` in progress, `[ ]` open).
+The plan. Design tree holds the decisions; this file holds the sequence and
+the detail. Each phase ends with explicit exit criteria — a phase is done
+when all of them pass, not when the code exists.
 
-Legend: 💰 = money logic — consult `investor` agent before building.
-🔍 = source questions — dispatch `market-scout`.
+## Tracking
+
+- **GitHub is the mirror**: one milestone per phase, one issue per task.
+  Close the issue only when its exit condition passes.
+- **Sync rule**: any scope/plan change updates THIS file + design tree +
+  TODO.md in the same commit, and is reflected in the milestone/issue.
+- Task tags: 💰 money logic — consult `investor` before building.
+  🔍 source questions — dispatch `market-scout`.
+- Status marks: `[x]` done · `[~]` in progress · `[ ]` open.
 
 ## Phase 0 — Workspace & research foundation
 
@@ -19,8 +25,9 @@ Status: **done** (2026-11-29) except marked items.
 - [x] 🔍 Source shortlist: 8 myfund portfolios + RSS portal set
       (`docs/planning/sources-shortlist.md`)
 - [x] Session-log memory working (SESSION_LOG.md, TODO.md)
-- [ ] P2 Glossary (`docs/glossary.md`) — domain-modeling pass
-- [ ] P2 First ADRs (see Phase 1 kickoff)
+- [ ] P2 Glossary (`docs/glossary.md`) — domain-modeling pass: instrument,
+      wrapper (IKE/IKZE/OKI), source, collector, briefing, placement
+- [ ] P2 First ADRs (see 1.2)
 - [ ] P2 myfund account + REST API key (USER action — unblocks holdings
       verification and endpoint-shape research)
 
@@ -29,100 +36,170 @@ Status: **done** (2026-11-29) except marked items.
 Goal: a runnable FastAPI app with config, secrets, DB, and admin auth —
 the spine everything else plugs into.
 
-- [ ] `docs/tech/architecture.md` — module layout, data flow, schema sketch,
-      config design (written BEFORE code)
-- [ ] ADRs 0001–0004: SQLite+WAL, token economy, Discord-first delivery,
-      secrets encryption scheme
-- [ ] Repo skeleton: `app/` package, `pyproject.toml`, ruff + pytest + tsc
-      gates, `/health` endpoint
-- [ ] Config layer: typed settings from env (`APP_`, `LLM_` prefixes),
-      deployment-override semantics
-- [ ] Secrets layer: encrypted-at-rest table (master key from env),
-      write-only admin semantics, env-var precedence
-- [ ] SQLite schema (WAL): sources, articles (dedupe, pub-vs-collection
-      timestamps), symbols/watchlist, portfolios, holdings, P/L, briefings,
-      secrets
-- [ ] Admin auth: single admin, password from env var, session cookie
+- [ ] **1.1 `docs/tech/architecture.md`** — written BEFORE code. Deliverables:
+      module map (`app/config/`, `app/db/`, `app/secrets/`, `app/collectors/`,
+      `app/ai/`, `app/briefing/`, `app/admin/`, `app/web/`), data-flow sketch
+      (source → collector → SQLite → pipeline → briefing → Discord), DB ER
+      sketch, config-key table (names, prefixes, precedence), secrets flow,
+      scheduler job registry, API surface draft (admin + public + health).
+- [ ] **1.2 ADRs 0001–0004** — one decision each, rejected alternatives named:
+      0001 SQLite (WAL) + Postgres-migratable schema; 0002 token economy as
+      hard invariant; 0003 Discord-first delivery; 0004 secrets encryption
+      (master key from env, write-only admin). Candidates to draft in the
+      same pass: migrations approach, sync-vs-async under Passenger.
+- [ ] **1.3 Repo skeleton** — `app/` package layout per 1.1; `pyproject.toml`
+      (fastapi, uvicorn/gunicorn, apscheduler, httpx, pydantic-settings,
+      cryptography); ruff + pytest gates green on wired smoke test;
+      `/health` endpoint (DB ping + secrets self-test); tsc gate placeholder
+      for Phase 4.
+- [ ] **1.4 Config layer** — typed settings via pydantic-settings; prefixes
+      (`APP_*`, `LLM_*`, `DISCORD_*`); precedence: env var > secrets DB >
+      default; validation at boot (fail fast, list ALL missing keys).
+- [ ] **1.5 Secrets layer** — `secrets` table (name, ciphertext, hint, updated_at);
+      AES-GCM/Fernet with master key from `SECRET_MASTER_KEY` env (key never
+      stored in DB); service API: set/get/mask/delete; get() restricted to
+      server internals; API responses carry name+hint only; env vars override
+      DB secrets at read time. Tests: round-trip, masked display, wrong-key
+      failure.
+- [ ] **1.6 DB schema + migrations** — SQLite with WAL pragma on every
+      connection; migration runner (simple versioned SQL or Alembic — pick in
+      1.2 follow-up); tables: `schema_version`, `sources`, `articles`
+      (url_hash PK, source_id, published_at, collected_at, content_hash),
+      `symbols` (registry + active flag), `portfolios`, `holdings`,
+      `prices`, `fx_rates`, `briefings`, `job_runs`, `secrets`,
+      `settings` (admin-managed config: tracked sets, watchlist, models).
+      All types Postgres-migratable.
+- [ ] **1.7 Admin auth** — single admin; password from `APP_ADMIN_PASSWORD`
+      env; login route sets signed session cookie (itsdangerous, TTL);
+      auth middleware on `/admin/*`; logout; rate-limited login. Tests:
+      cookie flow, expired session, wrong password.
 
-Exit criteria: app boots on a dev machine; `/health` green; secrets round-trip
-(enter → masked → replace, value never returned); schema migrations run; all
-gates pass on an empty-but-wired test suite.
+Exit criteria: app boots locally; `/health` green (DB + secrets self-test);
+secrets round-trip passes (enter → masked → replace; value never returned);
+migrations run clean twice (fresh + upgrade path); every gate green; missing
+env keys produce one boot error listing all of them.
 
 ## Phase 2 — Collectors
 
-Goal: real data landing in SQLite on a schedule.
+Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
 
-- [ ] GPW archive collector — XLS downloads (akcje/indeksy/ETF/obligacje),
-      parse → daily prices table
-- [ ] RSS pipeline — portal set per `sources-shortlist.md`; dedupe by
-      URL-hash + title-similarity; store pub timestamp vs collection
-      timestamp separately
-- [ ] 🔍 myfund REST client — endpoint shapes researched once the API key
-      exists; sync own portfolio + 8 public portfolios; holdings → DB
-      (💰 holdings/P/L data feed — investor reviews the model)
-- [ ] NBP collector — FX rates + reference rates
-- [ ] APScheduler jobs wired in-process; per-source failure isolation,
-      retry/backoff, run log table
-- [ ] Symbol registry — dynamic tracked set (WIG20/80, GPW ETFs, US large
-      caps incl. per-ticker Yahoo feeds)
+- [ ] **2.0 Symbol registry design** — dynamic tracked set: WIG20/WIG80
+      constituents, GPW ETFs (incl. kalendarium-driven composition changes),
+      US large caps; per-source symbol mapping (GPW ticker ≠ Yahoo symbol);
+      admin-manageable; feeds 🔍 per-ticker Yahoo URL generation.
+- [ ] **2.1 GPW archive collector** — daily XLS downloads (akcje, indeksy,
+      ETF, obligacje) after market close (~17:30 CET); parse (openpyxl) →
+      `prices`; raw XLS archived under `data/gpw/` for re-parse; handle
+      holiday/no-session days; checksum to skip re-downloads.
+- [ ] **2.2 RSS pipeline** — fetchers per portal in `sources-shortlist.md`;
+      encoding + CDN gotcha handling; dedupe: url_hash PK + title similarity
+      within window; `published_at` vs `collected_at` stored separately;
+      content fetch + text extraction (readability) with URL-hash cache;
+      per-source parser isolation (one broken feed never blocks others).
+- [ ] **2.3 🔍💰 myfund REST client** — BLOCKED on API key (Phase 0). Endpoint
+      research via key (docs are JS-rendered); auth header from secrets
+      service; sync own portfolio + 8 default public portfolios →
+      `holdings`/`portfolios`; respect 5-min server cache; error mapping +
+      partial-sync tolerance; holdings model reviewed by `investor` before
+      it feeds suggestions.
+- [ ] **2.4 NBP collector** — daily FX table (A), reference rates; into
+      `fx_rates` (USD/PLN and EUR/PLN matter for US holdings P/L).
+- [ ] **2.5 Scheduler + run log** — APScheduler in-process; job registry with
+      per-source jitter; retry + exponential backoff; failure isolation
+      (one collector's exception never kills the run); `job_runs` row per
+      execution (status, counts, duration, error); admin API to inspect.
+- [ ] **2.6 Collection orchestration** — daily full run sequence + per-source
+      independent schedules; "collected today" flag per source; stale-source
+      detection (no data in N days → flag in run log + briefing note).
 
-Exit criteria: one full collection run populates prices + articles + portfolio
-snapshots from every working source; failed source doesn't break the run;
-collection state queryable in admin API.
+Exit criteria: one full run populates prices (GPW + NBP), articles (every
+portal), portfolio snapshots (once key exists) — each independently of the
+others; killing one source mid-run leaves the rest complete; `job_runs`
+shows the whole story; re-running the same day does not duplicate rows.
 
 ## Phase 3 — AI intelligence
 
 Goal: the product. Token-tiered analysis → daily briefing in Discord.
+Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
 
-- [ ] 💰 Token-tier pipeline: rule-based pre-filter → cheap model triage →
-      strong model synthesis; URL-hash content cache; batched summarization
-- [ ] Company analysis path — driven by the admin-configurable company
-      watchlist
-- [ ] 💰 Portfolio intelligence: P/L computation from myfund holdings,
-      buy/sell suggestion engine, long-term vs savings placement logic
-- [ ] 💰 Bond buy/no-buy suggestion (community datasets, pinned) — LOW
-      priority, last in phase
-- [ ] Daily briefing composer → Discord webhook (daily-briefing channel);
-      channel-specific formatting
-- [ ] 💰 Investor agent reviews every suggestion template + placement rule
-      BEFORE first generation run
+- [ ] **3.1 Pre-filter rules engine** — config-driven rules (recency,
+      keyword/source weight, symbol relevance, dedupe) that shrink the raw
+      set BEFORE any model call; every article gets a rule-verdict row
+      (kept/skipped + which rule) — auditability of the token economy.
+- [ ] **3.2 Triage tier** — cheap model (per-task model from settings) rates
+      filtered articles: relevance/sentiment/actionability; batched N per
+      call; per-call cost logged (`job_runs` or `llm_calls` table).
+- [ ] **3.3 Synthesis tier** — strong model for company analysis (watchlist-
+      driven) and market summary; prompt templates versioned in repo;
+      outputs cached by content hash with TTL.
+- [ ] **3.4 Content cache** — URL-hash keyed summary cache (skips re-summing
+      unchanged content); hit-rate visible in admin.
+- [ ] **3.5 💰 P/L engine** — cost basis from myfund holdings × current prices
+      (GPW close + NBP FX for USD/EUR positions); realized vs unrealized;
+      per-tier (long-term vs savings) aggregation. Model reviewed by
+      `investor` before wiring.
+- [ ] **3.6 💰 Suggestion engine** — buy/sell candidates + placement logic
+      (wrapper limits, horizon, illiquidity) from holdings + market state;
+      every template and rule passes `investor` review BEFORE first
+      generation run; suggestions carry rationale + downside statement.
+- [ ] **3.7 💰 Bond suggestion (LOW priority — last)** — community datasets
+      (pinned) + NBP rates → buy/no-buy note. Extend if macro layer arrives.
+- [ ] **3.8 Briefing composer** — sections: market overview, watchlist
+      companies, portfolio (P/L + suggestions), bonds note; per-channel
+      formatting for `daily-briefing`; graceful empty-data days (briefing
+      says what's missing, never silent).
+- [ ] **3.9 Discord delivery** — webhook client (URL from secrets/env), rate
+      limits, retry; delivery failures alert to the same channel.
 
-Exit criteria: end-to-end run produces a daily briefing in a real Discord
-channel from live collected data; token spend per briefing measured and
-logged; every suggestion template has passed investor review; empty-data
-days degrade gracefully (briefing says so, not silence).
+Exit criteria: end-to-end daily run produces a real briefing in a real
+Discord channel from live data; token cost per briefing measured and stored;
+zero model calls happen on unfiltered raw sets (assert in tests); every
+suggestion template has an investor-review pass recorded; empty day degrades
+with a stated reason.
 
 ## Phase 4 — Web surfaces
 
-Goal: public showcase + admin config UI.
+Goal: public showcase + admin config UI. Depends on Phase 1–3.
 
-- [ ] Public landing (sanitized): sources used, fetchable-info highlights,
-      public-portfolio briefings. NO strategy specifics. LinkedIn-facing.
-- [ ] Admin config UI: AI tokens/models per task, spend dashboard, tracked
-      portfolios + portals, company watchlist — all behind auth
-- [ ] Admin secrets UX: add/replace/delete with masked display
+- [ ] **4.1 Public landing** — sanitized data endpoints + static frontend
+      (Vite+React): sources in use, capability highlights, briefings derived
+      from tracked PUBLIC portfolios only. Sanitization is enforced by
+      endpoint design (public API physically cannot serve strategy data).
+- [ ] **4.2 Admin UI** — same frontend, auth-gated section: secrets
+      management (add/replace/delete, masked), per-task model config, spend
+      dashboard (from `llm_calls`), tracked sets editor (portfolios, portals,
+      symbols), company watchlist editor.
+- [ ] **4.3 Sanitization tests** — automated check: every public endpoint
+      response asserted free of holdings, suggestions, P/L, internal config.
+- [ ] **4.4 tsc gate live** — frontend typecheck joins CI gates.
 
-Exit criteria: landing shows zero strategy specifics (checked against the
-sanitization rule); admin can configure every tracked set and key without
-touching code or DB directly.
+Exit criteria: public API provably serves zero strategy specifics (4.3
+green); admin can manage every knob from the UI without code or direct DB
+access; mobile-readable landing.
 
 ## Phase 5 — Ops
 
-Goal: deployed on SEOHost, updated by tag, observable.
+Goal: deployed on SEOHost, updated by tag, observable. Depends on Phase 1–4.
 
-- [ ] Passenger app packaging (SEOHost Python 3.13), static assets served
-      by LiteSpeed
-- [ ] CI gates → build → release artifact → FTP(S) upload-only deploy →
-      smoke check `/health` (GitHub Actions — Q21, detail deferred "as we
-      go"; port from ../NetVisor pipeline)
-- [ ] Deploy protections: `data/`, `.env`, `logs/` never touched; rollback
-      via release artifacts
-- [ ] Run monitoring: collection failures, token spend anomalies, briefing
-      silence alerts → Discord
-- [ ] Subdomain marketmind.tomaszbyczek.pl + TLS via DirectAdmin (USER side)
+- [ ] **5.1 Passenger packaging** — `passenger_wsgi.py` app entry, server-side
+      `.env` (never in repo), Python 3.13 venv, LiteSpeed static asset
+      config; local Passenger-like smoke (gunicorn) to catch env drift.
+- [ ] **5.2 CI/CD** (Q21 — detail deferred "as we go") — gates (ruff, pytest,
+      tsc) → build → release artifact → FTP(S) upload-only deploy (never
+      touch `data/`, `.env`, `logs/`) → smoke `/health`; credentials as
+      masked+protected CI variables; tag = release button. Port from
+      `../NetVisor` pipeline.
+- [ ] **5.3 Rollback drill** — redeploy previous release artifact once,
+      deliberately, documented.
+- [ ] **5.4 Monitoring** — collection-failure alert, briefing-silence alert
+      (no briefing by T+2h → alert), token-spend anomaly check → Discord;
+      weekly digest optional.
+- [ ] **5.5 TLS + subdomain** — marketmind.tomaszbyczek.pl + certificate via
+      DirectAdmin (USER side).
 
-Exit criteria: tag → deployed → smoke-green, verified end-to-end twice;
-rollback drill executed once.
+Exit criteria: tag → deployed → smoke-green, executed twice end-to-end;
+rollback drill done once; a simulated collector failure produces a Discord
+alert within its run.
 
 ## Deferred (parked, not planned)
 

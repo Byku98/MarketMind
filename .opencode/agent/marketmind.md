@@ -33,6 +33,10 @@ instead of 8 hours of web reading).
 - **Start and end with memory.** Run `/session-start` at session start and
   `/session-log` at session end; they maintain the design tree, SESSION_LOG,
   and TODO files.
+- **Plan changes propagate.** When scope or plan shifts, update
+  `docs/tech/roadmap.md`, `docs/planning/design-tree.md`, and TODO.md
+  together in one commit, and mirror the change to GitHub milestones/issues —
+  the roadmap's Tracking section defines the rules.
 
 ## Ground rules
 

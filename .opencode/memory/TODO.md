@@ -51,9 +51,11 @@ Priority scale: 1 = now, 2 = next, 3 = later.
       REST API key, verifies subscription tier (MCP needs Basic+)
 - [ ] **P2** Naming residue per Q28 (MarketMind everywhere): README.md still
       says "MarketPulse"; local folder `MarketPulse/` rename when convenient
-- [ ] **P1** Write `docs/tech/roadmap.md` (all phases, exit criteria) — DONE
-      2026-11-29, committed
-- [ ] **P1** `docs/tech/architecture.md` + ADRs 0001–0004 (Phase 1 kickoff)
+- [x] **P1** `docs/tech/roadmap.md` expanded to detailed plan (per-task exit
+      criteria) + migrated to GitHub: 7 milestones, 20 issues (2026-11-29).
+      Sync rule added to AGENTS.md + marketmind agent.
+- [ ] **P1** `docs/tech/architecture.md` + ADRs 0001–0004 (Phase 1 kickoff,
+      issue #3/#4)
 - [ ] **P3** Vision-doc rewrite (sections 2, 5, 7, 10 + Discord-first delivery)
 
 ## Deferred
