@@ -1,0 +1,61 @@
+# MarketMind — TODO
+
+Priority scale: 1 = now, 2 = next, 3 = later.
+
+## Open questions (grilling round 5, 2026-11-29)
+
+**None — design tree closed 2026-11-29.** User actions outstanding:
+- [ ] **P1** User: create Discord server + `daily-briefing` webhook (blocker for Phase 3 E2E only)
+- [ ] **P1** User: myfund account + REST API key (unblocks holdings verification)
+
+## Settled (2026-11-29 grilling round 5)
+
+- [x] Q26 admin auth: single admin, password in env var, session cookie
+- [x] Q28 naming: tool/repo = MarketMind; **site URL = marketmind.tomaszbyczek.pl**
+- [x] Admin page also configures the COMPANY WATCHLIST (which companies get
+      detailed info fetching, beyond the global market check)
+- [x] Scope: buy/sell suggestions driven by the myfund wallet (actual holdings
+      + live P/L) + placement suggestions
+- [x] Secrets design: encrypted-at-rest DB table, master key from env var,
+      admin panel write-only (masked, never viewable), env-var override
+- [x] Agent team: `marketmind` (primary developer), `market-scout` (research),
+      `investor` (20y money-logic reviewer) — all created 2026-11-29
+
+## Settled (2026-11-29 grilling round 4)
+
+- [x] Q2 personal/no-auth MVP; community layer = Discord post-MVP
+- [x] Q7 PL (WIG20/80 + GPW ETFs) + US popular large caps; dynamic composition
+- [x] Q8 long-term (IKE/IKZE) vs savings (3–12mo) tiers + placement suggestions
+- [x] Q9 myfund REST in-app; public portfolios tracked (others' moves + ours)
+- [x] Q12 provider/key/model per task via deployment config; OpenRouter first
+- [x] Q13 token economy = hard invariant (tiers, pre-filter, cache, batching)
+- [x] Q14 MVP cut incl. admin config page (tokens, spend, tracked sources)
+- [x] Q17 NetVisor deploy principle; public page = LinkedIn showcase, no specifics
+- [x] Q18 SQLite WAL, Postgres-migratable schema
+- [x] Q19 public landing sanitized + Discord-only full details
+- [x] Q20 GitHub Byku98/MarketMind, name kept, solo
+- [x] Q22 v1 webhook-only; user must create Discord server
+- [x] Q25 bonds + macro = community datasets + web macro context, LOW priority
+
+## Phase 0 (in progress)
+
+- [x] **P1** Curate "GOOD portfolios" shortlist — DONE 2026-11-29 (8-portfolio
+      default set in `docs/planning/sources-shortlist.md`; holdings verification
+      blocked until myfund API key — needs account + subscription check)
+- [x] **P1** Curate reliable PL/US portals — DONE 2026-11-29 (default set in
+      `docs/planning/sources-shortlist.md`: +GPW official feeds, comparic.pl,
+      CNBC, Yahoo per-ticker, SA market_currents)
+- [x] **P1** market-scout agent + market-source-research skill — created 2026-11-29
+- [x] **P1** AGENTS.md repo conventions — created 2026-11-29
+- [ ] **P2** myfund account setup: user creates/logs into account, generates
+      REST API key, verifies subscription tier (MCP needs Basic+)
+- [ ] **P2** Glossary (domain-modeling) + first ADRs (SQLite, token economy,
+      Discord-first delivery)
+- [ ] **P3** Vision-doc rewrite (sections 2, 5, 7, 10 + Discord-first delivery)
+
+## Deferred
+
+- [ ] Q21 CI pipeline port to GitHub Actions ("we'll see as we go")
+- [ ] Discord bot + community channels (post-MVP)
+- [ ] Interactive dashboard (post-MVP)
+- [ ] OKI live tracking (2027-01-01)
