@@ -10,6 +10,74 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-11-30 — Phase 1 complete; myfund/Discord/MCP verified live
+
+**Done:**
+- User blockers cleared: myfund REST API key (account `Byku_98`) + Discord
+  `daily-briefing` webhook — smoke test delivered HTTP 204 to the channel;
+  both stored in local `.env` (gitignored; `.gitignore` created BEFORE
+  `.env` so it can't leak)
+- market-scout verified myfund REST v1 live: paths end `.php`, auth =
+  `apiKey` URL query param (NOT header — earlier header probes 404'd);
+  `getPortfele.php` wallet discovery (6 own wallets), `getPortfel.php` full
+  snapshot 137 KB vs `scope=portfel` triage 785 B, 5-min server cache,
+  HTTP 200 even on logical errors (branch on `status.code`), hostile string
+  numbers. Public portfolios NOT reachable via REST — only via in-app
+  subscription (untested)
+- myfund official MCP verified live end-to-end: OAuth discovery chain
+  (resource-metadata.php → /.well-known/oauth-authorization-server/mcp),
+  Dynamic Client Registration (client_id `oDYe-s93…`, redirect
+  `http://127.0.0.1:8765/callback`), PKCE S256, token exchange done via
+  tiny local listener (temp helper, not repo code); 14 tools (positions,
+  dashboard, prices, disclosures, forum, tax); live read of Tomek - IKZE:
+  14 544.15 PLN, profit 2 731.06, TWR 30.89%. MCP also connected to
+  OpenCode itself (user signed in via /mcps) — tokens also in `.env`
+- Discord verified: GET webhook 200, POST 204
+- **Phase 1 COMPLETE**: `docs/tech/architecture.md` (58a2147) + ADRs
+  0001–0006 (8a1489f, incl. 0005 migrations = versioned SQL runner, 0006
+  async-under-Passenger via embedded uvicorn); repo skeleton (3316ec0,
+  910 lines): FastAPI app factory, WAL DB + thread-local connections,
+  versioned SQL migration runner with checksum gate, 12-table schema
+  (Postgres-migratable, money as TEXT), Fernet secrets layer with persisted
+  self-test probe, pydantic-settings config with fail-fast listing ALL
+  missing keys, admin auth (itsdangerous cookie 12h TTL, rate-limited
+  login), `/health` (DB ping + secrets self-test). 15 tests green + ruff
+  clean; real entrypoint boot smoke `/health` 200 ok. Exit criteria met;
+  issues #3–#9 + #2 closed
+- roadmap 4.5 "Secrets cutover" added (issue #21): migrate `.env` secrets
+  into secrets DB at Phase 4; rotation list = myfund key + Discord webhook
+  + MCP tokens (all passed through chat)
+- README rewritten with real logo (`docs/assets/marketmind-logo.jpg`,
+  76266ac) — README naming residue cleared
+- Design tree updated: site URL residue fixed, cleared user actions marked,
+  myfund verification recorded
+
+**Gotchas:**
+- Browser favicon request hit the local OAuth listener and OVERWROTE the
+  real callback capture with `{}` — auth code single-use, had to redo
+  approval; fixed listener to ignore non-`/callback` paths
+- itsdangerous `max_age=0` is racy (integer-second timestamps) — use
+  `max_age=-1` in TTL tests
+- sqlite3 connections are thread-bound: FastAPI threadpool vs lifespan
+  thread → Database now hands out thread-local connections; SecretsService
+  takes Database (per-call conn), not a raw conn
+- Module-level `app = create_app(...)` broke test imports → PEP 562
+  `__getattr__` lazy entrypoint in `app/main.py`
+- `self_test()` as pure encrypt/decrypt passes with a WRONG key — must
+  decrypt a persisted probe (test caught this)
+- Windows: console cp1252 can't print Polish chars → `PYTHONIOENCODING=utf-8`;
+  `touch` failed on missing dir; secrets pasted in chat → rotation at 4.5
+
+**Branch state:** main @ f0bd5d2, clean, pushed
+
+**Next:** Phase 2 collectors — proposed order: 2.5 scheduler + run log
+first (skeleton for everything), then 2.1 GPW XLS, 2.2 RSS, 2.4 NBP, 2.3
+myfund client (spec fully verified; auth via secrets service, key redacted
+from logs), 2.0 symbol registry design. User actions: subscribe to ONE
+shortlist public portfolio (holdings verification path), glossary pass
+(issue #1) P1. OpenCode myfund MCP now available in-session for portfolio
+data checks.
+
 ## 2026-11-29 (evening) — Roadmap built, GitHub planning migration, repo conventions
 
 **Done:**

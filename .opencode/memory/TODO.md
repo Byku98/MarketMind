@@ -80,17 +80,25 @@ Priority scale: 1 = now, 2 = next, 3 = later.
 
 ## Next up — Phase 2 (Collectors)
 
-- [ ] **P1** 2.0 Symbol registry design (issue #10)
+Proposed build order (2026-11-30): **2.5 first** (scheduler + run log =
+skeleton for everything), then 2.1 GPW XLS, 2.2 RSS, 2.4 NBP, 2.3 myfund
+client, 2.0 symbol registry design last.
+
+- [ ] **P1** 2.5 Scheduler + run log (issue #15) — first per proposed order
 - [ ] **P1** 2.1 GPW archive collector (issue #11)
 - [ ] **P1** 2.2 RSS pipeline (issue #12)
+- [ ] **P2** 2.4 NBP collector (issue #14)
 - [ ] **P1** 2.3 myfund REST client (issue #13 — endpoint spec verified, build
       against it; auth via secrets service, key redacted from logs)
-- [ ] **P2** 2.4 NBP collector (issue #14)
-- [ ] **P1** 2.5 Scheduler + run log (issue #15)
+- [ ] **P1** 2.0 Symbol registry design (issue #10)
 - [ ] **P2** 2.6 Collection orchestration (issue #16)
 - [ ] **P2** User: subscribe to ONE shortlist public portfolio → holdings test
-- [ ] **P3** Glossary pass (issue #1)
+- [ ] **P1** Glossary pass (issue #1)
 - [ ] **P3** Vision-doc rewrite (sections 2, 5, 7, 10 + Discord-first delivery)
+
+Note: myfund official MCP is connected to OpenCode in-session (user signed
+in via /mcps; tokens in `.env`) — usable for portfolio data checks during
+Phase 2.
 
 ## Deferred
 
