@@ -48,7 +48,7 @@ Priority scale: 1 = now, 2 = next, 3 = later.
 - [x] Q22 v1 webhook-only; user must create Discord server
 - [x] Q25 bonds + macro = community datasets + web macro context, LOW priority
 
-## Phase 0 (in progress)
+## Phase 0 — ✅ DONE 2026-11-30
 
 - [x] **P1** Curate "GOOD portfolios" shortlist — DONE 2026-11-29 (8-portfolio
       default set in `docs/planning/sources-shortlist.md`; holdings verification
@@ -65,8 +65,30 @@ Priority scale: 1 = now, 2 = next, 3 = later.
 - [x] **P1** `docs/tech/roadmap.md` expanded to detailed plan (per-task exit
       criteria) + migrated to GitHub: 7 milestones, 20 issues (2026-11-29).
       Sync rule added to AGENTS.md + marketmind agent.
-- [x] **P1** `docs/tech/architecture.md` + ADRs — DONE 2026-11-30
-      (58a2147 + 8a1489f; six ADRs 0001–0006; issues #3/#4 closed)
+
+## Phase 1 (DONE 2026-11-30) — see SESSION_LOG for details
+
+- [x] **P1** architecture.md + ADRs 0001–0006 — DONE (58a2147 + 8a1489f)
+- [x] **P1** Repo skeleton + gates + /health (issue #5) — DONE (3316ec0)
+- [x] **P1** Config layer (issue #6) — DONE (3316ec0)
+- [x] **P1** Secrets layer (issue #7) — DONE (3316ec0); real master key +
+      admin password generated into local `.env`
+- [x] **P1** DB schema + migrations (issue #8) — DONE (3316ec0)
+- [x] **P1** Admin auth (issue #9) — DONE (3316ec0)
+- [x] **P0** myfund account + REST API key (issue #2) — DONE, verified live
+
+## Next up — Phase 2 (Collectors)
+
+- [ ] **P1** 2.0 Symbol registry design (issue #10)
+- [ ] **P1** 2.1 GPW archive collector (issue #11)
+- [ ] **P1** 2.2 RSS pipeline (issue #12)
+- [ ] **P1** 2.3 myfund REST client (issue #13 — endpoint spec verified, build
+      against it; auth via secrets service, key redacted from logs)
+- [ ] **P2** 2.4 NBP collector (issue #14)
+- [ ] **P1** 2.5 Scheduler + run log (issue #15)
+- [ ] **P2** 2.6 Collection orchestration (issue #16)
+- [ ] **P2** User: subscribe to ONE shortlist public portfolio → holdings test
+- [ ] **P3** Glossary pass (issue #1)
 - [ ] **P3** Vision-doc rewrite (sections 2, 5, 7, 10 + Discord-first delivery)
 
 ## Deferred

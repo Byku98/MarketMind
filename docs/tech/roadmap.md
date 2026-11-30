@@ -31,11 +31,12 @@ Status: **done** (2026-11-29) except marked items.
 - [ ] P2 myfund account + REST API key (USER action — unblocks holdings
       verification and endpoint-shape research)
 
-## Phase 1 — Foundation
+## Phase 1 — Foundation — ✅ DONE 2026-11-30
 
 Goal: a runnable FastAPI app with config, secrets, DB, and admin auth —
-the spine everything else plugs into. Docs done (2026-11-30): architecture
-+ ADRs; code tasks next (1.3 → 1.7).
+the spine everything else plugs into. All tasks 1.1–1.7 done; exit criteria
+met (gates green, boot smoke `/health` 200, issues #3–#9 closed). Next:
+Phase 2 collectors.
 
 - [x] **1.1 `docs/tech/architecture.md`** — DONE 2026-11-30 (58a2147), written before code. Deliverables:
       module map (`app/config/`, `app/db/`, `app/secrets/`, `app/collectors/`,
@@ -50,39 +51,31 @@ the spine everything else plugs into. Docs done (2026-11-30): architecture
       runner (no Alembic in MVP); 0006 async app under Passenger via
       embedded uvicorn (NetVisor precedent). One decision per ADR, rejected
       alternatives named.
-- [ ] **1.3 Repo skeleton** — `app/` package layout per 1.1; `pyproject.toml`
-      (fastapi, uvicorn/gunicorn, apscheduler, httpx, pydantic-settings,
-      cryptography); ruff + pytest gates green on wired smoke test;
-      `/health` endpoint (DB ping + secrets self-test); tsc gate placeholder
-      for Phase 4.
-- [ ] **1.4 Config layer** — typed settings via pydantic-settings; prefixes
-      (`APP_*`, `LLM_*`, `DISCORD_*`); precedence: env var > secrets DB >
-      default; validation at boot (fail fast, list ALL missing keys).
-- [ ] **1.5 Secrets layer** — `secrets` table (name, ciphertext, hint, updated_at);
-      AES-GCM/Fernet with master key from `SECRET_MASTER_KEY` env (key never
-      stored in DB); service API: set/get/mask/delete; get() restricted to
-      server internals; API responses carry name+hint only; env vars override
-      DB secrets at read time. Tests: round-trip, masked display, wrong-key
-      failure.
-- [ ] **1.6 DB schema + migrations** — SQLite with WAL pragma on every
-      connection; migration runner per ADR 0005 (numbered versioned SQL,
-      `schema_version` + checksum gate, no Alembic); tables: `schema_version`,
-      `sources`, `articles`
-      (url_hash PK, source_id, published_at, collected_at, content_hash),
-      `symbols` (registry + active flag), `portfolios`, `holdings`,
-      `prices`, `fx_rates`, `briefings`, `llm_calls` (per ADR 0002 +
-      roadmap 3.2/4.2), `job_runs`, `secrets`,
-      `settings` (admin-managed config: tracked sets, watchlist, models).
-      All types Postgres-migratable.
-- [ ] **1.7 Admin auth** — single admin; password from `APP_ADMIN_PASSWORD`
-      env; login route sets signed session cookie (itsdangerous, TTL);
-      auth middleware on `/admin/*`; logout; rate-limited login. Tests:
-      cookie flow, expired session, wrong password.
+- [x] **1.3 Repo skeleton** — DONE 2026-11-30 (3316ec0): `app/` package per
+      1.1; pyproject.toml; ruff + pytest green (15 high-signal tests);
+      `/health` (DB ping + secrets self-test). tsc placeholder deferred to
+      Phase 4 scaffold — no frontend exists yet.
+- [x] **1.4 Config layer** — DONE 2026-11-30 (3316ec0): pydantic-settings,
+      explicit env aliases; runtime secret resolution env > secrets DB >
+      default; fail-fast lists ALL missing keys in one error.
+- [x] **1.5 Secrets layer** — DONE 2026-11-30 (3316ec0): Fernet table
+      (ciphertext, hint, updated_at), master key from env only, write-only
+      admin surface (name+hint), env override at read time, persisted
+      self-test probe → wrong key degrades `/health`.
+- [x] **1.6 DB schema + migrations** — DONE 2026-11-30 (3316ec0): 12 tables
+      + indexes, Postgres-migratable types (money as TEXT), WAL/foreign_keys/
+      busy_timeout per connection (thread-local), ADR 0005 runner with
+      checksum gate.
+- [x] **1.7 Admin auth** — DONE 2026-11-30 (3316ec0): single admin env
+      password, itsdangerous signed cookie (12h TTL), /admin/* middleware,
+      logout, in-process rate-limited login (5/5 min).
 
 Exit criteria: app boots locally; `/health` green (DB + secrets self-test);
 secrets round-trip passes (enter → masked → replace; value never returned);
 migrations run clean twice (fresh + upgrade path); every gate green; missing
 env keys produce one boot error listing all of them.
+**MET 2026-11-30** (3316ec0): 15 tests green + ruff clean; boot smoke verified
+`/health` → `200 ok`; all seven Phase 1 issues (#5–#9 + docs #3/#4) closed.
 
 ## Phase 2 — Collectors
 
