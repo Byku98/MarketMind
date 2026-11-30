@@ -175,9 +175,10 @@ Goal: public showcase + admin config UI. Depends on Phase 1–3.
 - [ ] **4.4 tsc gate live** — frontend typecheck joins CI gates.
 - [ ] **4.5 Secrets cutover** — migrate bootstrap `.env` secrets (myfund API
       key, Discord webhook) into the encrypted secrets DB via the admin UI;
-      regenerate the myfund key first (the original was pasted into a chat
-      session); after cutover `.env` keeps only `SECRET_MASTER_KEY` +
-      `APP_ADMIN_PASSWORD`; verify precedence (env > DB) and masked display.
+      regenerate the myfund key + recreate the Discord webhook first (both
+      were pasted into a chat session); after cutover `.env` keeps only
+      `SECRET_MASTER_KEY` + `APP_ADMIN_PASSWORD`; verify precedence (env > DB)
+      and masked display.
 
 Exit criteria: public API provably serves zero strategy specifics (4.3
 green); admin can manage every knob from the UI without code or direct DB
