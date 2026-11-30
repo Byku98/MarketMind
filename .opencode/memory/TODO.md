@@ -65,8 +65,8 @@ Priority scale: 1 = now, 2 = next, 3 = later.
 - [x] **P1** `docs/tech/roadmap.md` expanded to detailed plan (per-task exit
       criteria) + migrated to GitHub: 7 milestones, 20 issues (2026-11-29).
       Sync rule added to AGENTS.md + marketmind agent.
-- [ ] **P1** `docs/tech/architecture.md` + ADRs 0001–0004 (Phase 1 kickoff,
-      issue #3/#4)
+- [x] **P1** `docs/tech/architecture.md` + ADRs — DONE 2026-11-30
+      (58a2147 + 8a1489f; six ADRs 0001–0006; issues #3/#4 closed)
 - [ ] **P3** Vision-doc rewrite (sections 2, 5, 7, 10 + Discord-first delivery)
 
 ## Deferred

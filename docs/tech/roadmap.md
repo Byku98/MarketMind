@@ -34,19 +34,22 @@ Status: **done** (2026-11-29) except marked items.
 ## Phase 1 — Foundation
 
 Goal: a runnable FastAPI app with config, secrets, DB, and admin auth —
-the spine everything else plugs into.
+the spine everything else plugs into. Docs done (2026-11-30): architecture
++ ADRs; code tasks next (1.3 → 1.7).
 
-- [ ] **1.1 `docs/tech/architecture.md`** — written BEFORE code. Deliverables:
+- [x] **1.1 `docs/tech/architecture.md`** — DONE 2026-11-30 (58a2147), written before code. Deliverables:
       module map (`app/config/`, `app/db/`, `app/secrets/`, `app/collectors/`,
       `app/ai/`, `app/briefing/`, `app/admin/`, `app/web/`), data-flow sketch
       (source → collector → SQLite → pipeline → briefing → Discord), DB ER
       sketch, config-key table (names, prefixes, precedence), secrets flow,
       scheduler job registry, API surface draft (admin + public + health).
-- [ ] **1.2 ADRs 0001–0004** — one decision each, rejected alternatives named:
-      0001 SQLite (WAL) + Postgres-migratable schema; 0002 token economy as
-      hard invariant; 0003 Discord-first delivery; 0004 secrets encryption
-      (master key from env, write-only admin). Candidates to draft in the
-      same pass: migrations approach, sync-vs-async under Passenger.
+- [x] **1.2 ADRs 0001–0006** — DONE 2026-11-30 (8a1489f). The four planned
+      decisions (0001 SQLite WAL + Postgres-migratable; 0002 token economy;
+      0003 Discord-first; 0004 secrets encryption) plus the two "candidates"
+      drafted in the same pass, now settled: 0005 migrations = versioned SQL
+      runner (no Alembic in MVP); 0006 async app under Passenger via
+      embedded uvicorn (NetVisor precedent). One decision per ADR, rejected
+      alternatives named.
 - [ ] **1.3 Repo skeleton** — `app/` package layout per 1.1; `pyproject.toml`
       (fastapi, uvicorn/gunicorn, apscheduler, httpx, pydantic-settings,
       cryptography); ruff + pytest gates green on wired smoke test;
@@ -62,11 +65,13 @@ the spine everything else plugs into.
       DB secrets at read time. Tests: round-trip, masked display, wrong-key
       failure.
 - [ ] **1.6 DB schema + migrations** — SQLite with WAL pragma on every
-      connection; migration runner (simple versioned SQL or Alembic — pick in
-      1.2 follow-up); tables: `schema_version`, `sources`, `articles`
+      connection; migration runner per ADR 0005 (numbered versioned SQL,
+      `schema_version` + checksum gate, no Alembic); tables: `schema_version`,
+      `sources`, `articles`
       (url_hash PK, source_id, published_at, collected_at, content_hash),
       `symbols` (registry + active flag), `portfolios`, `holdings`,
-      `prices`, `fx_rates`, `briefings`, `job_runs`, `secrets`,
+      `prices`, `fx_rates`, `briefings`, `llm_calls` (per ADR 0002 +
+      roadmap 3.2/4.2), `job_runs`, `secrets`,
       `settings` (admin-managed config: tracked sets, watchlist, models).
       All types Postgres-migratable.
 - [ ] **1.7 Admin auth** — single admin; password from `APP_ADMIN_PASSWORD`
