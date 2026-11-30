@@ -60,8 +60,9 @@ Priority scale: 1 = now, 2 = next, 3 = later.
 - [x] **P1** AGENTS.md repo conventions — created 2026-11-29
 - [x] **P2** myfund account setup — DONE 2026-11-30 (REST API key + account
       `Byku_98` in local `.env`; holdings verification now unblocked)
-- [ ] **P2** Naming residue per Q28 (MarketMind everywhere): README.md still
-      says "MarketPulse"; local folder `MarketPulse/` rename when convenient
+- [ ] **P2** Naming residue per Q28 (MarketMind everywhere): README fixed
+      2026-11-30 (76266ac, real logo in `docs/assets/`); local folder
+      `MarketPulse/` rename when convenient
 - [x] **P1** `docs/tech/roadmap.md` expanded to detailed plan (per-task exit
       criteria) + migrated to GitHub: 7 milestones, 20 issues (2026-11-29).
       Sync rule added to AGENTS.md + marketmind agent.
