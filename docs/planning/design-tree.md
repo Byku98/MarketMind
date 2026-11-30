@@ -9,7 +9,8 @@ hanging off it. ✅ = settled, ❓ = open (owner: user), 🔍 = fact (verified b
 MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 ├── Identity
 │   ├── ✅ Name: tool + repo = MarketMind (github.com/Byku98/MarketMind);
-│   │   public URL = marketpulse.tomaszbyczek.pl. Split is intentional (Q28).
+│   │   public URL = marketmind.tomaszbyczek.pl (Q28; old marketpulse
+│   │   references are naming residue, fixed 2026-11-30).
 │   ├── ✅ Purpose: AI-powered financial market intelligence — saves the user time:
 │   │   briefings on stocks/ETFs/bonds behavior instead of 8h of web reading
 │   └── ✅ Q2 Primary user: personal tool, NO app auth for end users in MVP.
@@ -37,12 +38,16 @@ MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 │   │   strefainwestorow.pl; stockwatch.pl has NO feed and bot-blocks.
 │   │   ✅ Which portals to track = curated shortlist built by research
 │   │   (market-scout agent), configurable in admin page (Q14)
-│   ├── myfund.pl: official REST API https://myfund.pl/API/v1 (key, beta,
-│   │   read-only, 5-min cache) → ✅ Q9 in-app source. Public portfolios
-│   │   (portfele publiczne) = track what other investors do + mirror our own
-│   │   buys. ✅ Curated "GOOD portfolios" shortlist — researched, locked-in
-│   │   defaults, configurable in admin page. MCP https://myfund.pl/mcp/
-│   │   (OAuth/DCR, Basic+ subscription) = dev-phase agent tool only.
+│   ├── myfund.pl: ✅ VERIFIED LIVE 2026-11-30 (scout + probe). REST API
+│   │   https://myfund.pl/API/v1 (key as URL query param, `.php` paths,
+│   │   read-only, 5-min cache) → ✅ Q9 in-app source. Own wallets only —
+│   │   public portfolios reachable only via in-app subscription (untested).
+│   │   Official MCP https://myfund.pl/mcp/ (OAuth/DCR, verified live:
+│   │   14 tools) — ✅ connected in OpenCode for dev-phase agent work;
+│   │   richer than REST (positions, prices, disclosures, tax) → candidate
+│   │   for the money-logic tier (Phase 3/4). ✅ Curated "GOOD portfolios"
+│   │   shortlist — researched, locked-in defaults, configurable in admin
+│   │   page.
 │   └── ✅ Q25 Treasury bonds + macro: community datasets (0xbartix/portfel-dane,
 │       obrotomierz/obligacje-skarbowe, pinned) + web-sourced macro context
 │       (world + Poland status → bonds vs stocks behavior). LOW PRIORITY —
@@ -114,8 +119,9 @@ MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 └── Build order → detailed plan with exit criteria lives in
     │   `docs/tech/roadmap.md` (the plan; update statuses there)
     ├── Phase 0: workspace agents/subagents + skills (myfund MCP wiring,
-    │   market-source-research), repo conventions — DONE except glossary,
-    │   ADRs, myfund key
+    │   market-source-research), repo conventions — DONE (2026-11-30: user
+    │   blockers cleared — myfund key, Discord webhook, MCP connected).
+    │   Remaining: glossary (P1, issue #1)
     ├── Phase 1: foundation (architecture doc, FastAPI, secrets, SQLite, admin auth)
     ├── Phase 2: collectors (GPW XLS, RSS pipeline, myfund REST sync, NBP)
     ├── Phase 3: AI intelligence (token-tiered pipeline, company analysis,
@@ -132,10 +138,11 @@ MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 are deferrals and user actions, not open decisions:
 
 - ⏸ **Q21** — CI pipeline port to GitHub Actions: deferred ("we'll see as we go")
-- 👤 **User action** — create Discord server + `daily-briefing` webhook
-  (channel structure proposed; blocker for Phase 3 E2E only)
-- 👤 **User action** — myfund account + REST API key (unblocks holdings
-  verification + endpoint-shape research)
+- ✅ **User actions cleared 2026-11-30** — myfund account + REST API key,
+  Discord server + `daily-briefing` webhook (verified live), MCP connected
+  in OpenCode. Rotation of chat-exposed secrets planned at cutover 4.5.
+- 👤 **New user action** — subscribe to ONE shortlist public portfolio in
+  myfund → only sanctioned path to holdings-level shortlist verification.
 
 ## Vision-doc revisions owed (once questions close)
 
