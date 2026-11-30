@@ -9,10 +9,13 @@ Priority scale: 1 = now, 2 = next, 3 = later.
       account `Byku_98` in local `.env`, gitignored)
 - [x] **P1** User: Discord server + `daily-briefing` webhook — DONE 2026-11-30
       (webhook URL in `.env`; smoke test delivered HTTP 204 to the channel)
-- [ ] **P1** Rotate the myfund API key at secrets cutover (roadmap 4.5) —
-      original was pasted into a chat session
-- [ ] **P2** Rotate the Discord webhook at cutover too (same reason — URL
-      passed through chat; delete + recreate in channel settings)
+- [ ] **P1** Rotate at secrets cutover (roadmap 4.5 / issue #21) — myfund API
+      key, Discord webhook, AND myfund MCP tokens (all three passed through
+      chat; MCP client_id `oDYe-s93…` is fine to keep)
+- [ ] **P2** User: subscribe to ONE of the 8 shortlist public portfolios in
+      myfund, then retest `getPortfele.php`/`getPortfel.php` — the only
+      sanctioned path to holdings-level verification of the shortlist
+      (REST/MCP both exclude other people's accounts otherwise)
 - [x] **P1** Env-vars → secrets-DB migration planned: roadmap task 4.5
       "Secrets cutover" (Phase 4, after admin UI exists)
 

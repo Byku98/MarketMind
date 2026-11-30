@@ -96,13 +96,21 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       within window; `published_at` vs `collected_at` stored separately;
       content fetch + text extraction (readability) with URL-hash cache;
       per-source parser isolation (one broken feed never blocks others).
-- [ ] **2.3 🔍💰 myfund REST client** — 🔓 UNBLOCKED 2026-11-30 (API key in
-      local `.env`); endpoint
-      research via key (docs are JS-rendered); auth header from secrets
-      service; sync own portfolio + 8 default public portfolios →
-      `holdings`/`portfolios`; respect 5-min server cache; error mapping +
-      partial-sync tolerance; holdings model reviewed by `investor` before
-      it feeds suggestions.
+- [ ] **2.3 💰 myfund REST client** — ✅ VERIFIED LIVE 2026-11-30 (scout
+      report + developer probe). REST v1: paths end `.php`, auth = `apiKey`
+      URL query param (NOT header; redact from logs). Flow:
+      `getPortfele.php` discovery (6 own wallets confirmed) →
+      `getPortfel.php` full scope for daily snapshot (137 KB, prices
+      embedded) / `scope=portfel` for cheap triage (785 B); 5-min server
+      cache (poll floor); HTTP 200 even on logical errors — branch on
+      `status.code`; numbers arrive as hostile strings (+-prefixed,
+      `&nbsp;`). Own wallets only — public portfolios NOT reachable (only
+      path: user subscribes in-app, untested). Auth from secrets service.
+      Official MCP also verified live (OAuth DCR+PKCE, 14 tools incl.
+      positions/dashboard/prices/disclosures, 60 reads/min documented,
+      tokens in local `.env`): richer than REST — candidate for the
+      money-logic tier (Phase 3/4); REST stays the collector tier.
+      Holdings model reviewed by `investor` before it feeds suggestions.
 - [ ] **2.4 NBP collector** — daily FX table (A), reference rates; into
       `fx_rates` (USD/PLN and EUR/PLN matter for US holdings P/L).
 - [ ] **2.5 Scheduler + run log** — APScheduler in-process; job registry with
