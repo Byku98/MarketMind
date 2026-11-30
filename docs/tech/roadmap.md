@@ -96,7 +96,8 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       within window; `published_at` vs `collected_at` stored separately;
       content fetch + text extraction (readability) with URL-hash cache;
       per-source parser isolation (one broken feed never blocks others).
-- [ ] **2.3 🔍💰 myfund REST client** — BLOCKED on API key (Phase 0). Endpoint
+- [ ] **2.3 🔍💰 myfund REST client** — 🔓 UNBLOCKED 2026-11-30 (API key in
+      local `.env`); endpoint
       research via key (docs are JS-rendered); auth header from secrets
       service; sync own portfolio + 8 default public portfolios →
       `holdings`/`portfolios`; respect 5-min server cache; error mapping +
@@ -172,6 +173,11 @@ Goal: public showcase + admin config UI. Depends on Phase 1–3.
 - [ ] **4.3 Sanitization tests** — automated check: every public endpoint
       response asserted free of holdings, suggestions, P/L, internal config.
 - [ ] **4.4 tsc gate live** — frontend typecheck joins CI gates.
+- [ ] **4.5 Secrets cutover** — migrate bootstrap `.env` secrets (myfund API
+      key, Discord webhook) into the encrypted secrets DB via the admin UI;
+      regenerate the myfund key first (the original was pasted into a chat
+      session); after cutover `.env` keeps only `SECRET_MASTER_KEY` +
+      `APP_ADMIN_PASSWORD`; verify precedence (env > DB) and masked display.
 
 Exit criteria: public API provably serves zero strategy specifics (4.3
 green); admin can manage every knob from the UI without code or direct DB

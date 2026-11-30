@@ -5,8 +5,16 @@ Priority scale: 1 = now, 2 = next, 3 = later.
 ## Open questions (grilling round 5, 2026-11-29)
 
 **None — design tree closed 2026-11-29.** User actions outstanding:
-- [ ] **P1** User: create Discord server + `daily-briefing` webhook (blocker for Phase 3 E2E only)
-- [ ] **P1** User: myfund account + REST API key (unblocks holdings verification)
+- [x] **P1** User: myfund account + REST API key — DONE 2026-11-30 (key +
+      account `Byku_98` in local `.env`, gitignored)
+- [x] **P1** User: Discord server — DONE 2026-11-30 (invite in `.env`)
+- [ ] **P1** User: create `daily-briefing` webhook in the Discord server
+      (Settings → Integrations → Webhooks) and put the URL into `.env`
+      (blocker for Phase 3 E2E only)
+- [ ] **P1** Rotate the myfund API key at secrets cutover (roadmap 4.5) —
+      original was pasted into a chat session
+- [x] **P1** Env-vars → secrets-DB migration planned: roadmap task 4.5
+      "Secrets cutover" (Phase 4, after admin UI exists)
 
 ## Settled (2026-11-29 grilling round 5)
 
@@ -47,8 +55,8 @@ Priority scale: 1 = now, 2 = next, 3 = later.
       CNBC, Yahoo per-ticker, SA market_currents)
 - [x] **P1** market-scout agent + market-source-research skill — created 2026-11-29
 - [x] **P1** AGENTS.md repo conventions — created 2026-11-29
-- [ ] **P2** myfund account setup: user creates/logs into account, generates
-      REST API key, verifies subscription tier (MCP needs Basic+)
+- [x] **P2** myfund account setup — DONE 2026-11-30 (REST API key + account
+      `Byku_98` in local `.env`; holdings verification now unblocked)
 - [ ] **P2** Naming residue per Q28 (MarketMind everywhere): README.md still
       says "MarketPulse"; local folder `MarketPulse/` rename when convenient
 - [x] **P1** `docs/tech/roadmap.md` expanded to detailed plan (per-task exit
