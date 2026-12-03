@@ -76,3 +76,12 @@ FTP-only CI deploy).
   placement, or P/L logic; risk-first pushback is the quality gate. May also
   run directly as the session agent for money-logic work.
 - `session-log` (global) — memory writer; run `/session-log` at session end.
+- **BB Tasks sync (session-close step):** after TODO.md is updated, reconcile
+  the bb Tasks kanban (tracker project `MM`) with it — list
+  (`bb tasks list --project MM --json`), create tasks for new open items
+  (P1→high, P2→medium, P3→low; label feat/docs/infra/user-step; `todo` vs
+  `backlog` per phase), mark done/removed items `done`/`canceled` with one
+  evidence comment each, fix status/priority drift. The TODO.md file stays
+  the source of truth; the kanban is its projection. A `*/5 * * * *` watchdog
+  automation (auto_fnhy4ijgue4) covers edits made outside sessions, and the
+  repo's local post-commit hook triggers the same watchdog on TODO.md commits.
