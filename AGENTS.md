@@ -54,6 +54,12 @@ FTP-only CI deploy).
 - **Branching**: trunk-based — `main` only, protected (no force-push/deletion),
   direct push allowed (solo); short-lived `feat/`/`fix/` branches for risky
   work; tags `vX.Y.Z` on `main` = release button. Full rules: roadmap 5.2.
+- **Pre-merge review gate:** every change landing on `main` (branch merge or
+  direct push, docs-only commits exempt) runs the `code-review` skill on the
+  branch diff vs merge-base first — dispatched through the per-project
+  `reviewer` subagent (the skill is shared methodology, the reviewer is
+  per-repo). Findings are addressed or explicitly waived by the user.
+  Reviewer duties + gate details: `.opencode/agent/reviewer.md`.
 - **Plan sync**: `docs/tech/roadmap.md` is the plan and `docs/planning/design-tree.md`
   holds the decisions. Any scope or plan change updates roadmap + design tree +
   TODO.md in the same commit, and is mirrored to GitHub milestones/issues
