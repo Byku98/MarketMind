@@ -4,14 +4,12 @@ Priority scale: 1 = now, 2 = next, 3 = later.
 
 ## From NetVisor session (2026-12-03)
 
-- [ ] **P2** Wire the mandatory pre-merge code-review gate (same as NetVisor's
-      2026-12-03 rule): run the `code-review` skill (mattpolloc — Standards +
-      Spec in parallel) on every branch diff vs merge-base before merging to
-      `main`; findings addressed or explicitly waived by the user. Reviewer is
-      per-project — extend `session-log`/reviewer setup or add a dedicated
-      reviewer agent; the skill is shared methodology. Mirror the rule in
-      `AGENTS.md` (Conventions) when wired. Note: repo already HAS a stack
-      (app/, tests/, pytest+ruff) — this is actionable now, not "someday".
+- [x] **P2** Wire the mandatory pre-merge code-review gate — DONE 2026-12-03
+      (commit f4bd1f8): gate line in `AGENTS.md` Conventions + dedicated
+      per-project `reviewer` subagent (`.opencode/agent/reviewer.md`,
+      read-only) running the global `code-review` skill on every change
+      landing on `main` (branch merge or direct push; docs-only exempt).
+      Findings addressed or explicitly waived by the user.
 
 
 ## Open questions (grilling round 5, 2026-11-29)
