@@ -42,6 +42,17 @@ instead of 8 hours of web reading).
   button. Full branching + release rules: `AGENTS.md` conventions and
   roadmap 5.2.
 
+## Language policy (MANDATORY)
+
+- **Everything in English.** Conversation (every user-facing reply, question,
+  status update, plan, and summary) and all artifacts (code, identifiers,
+  comments, file contents, docs, commit messages, PR/issue titles and bodies,
+  SESSION_LOG and TODO entries) are written in English ONLY. Casual, direct
+  tone stays.
+- **Propagation:** include this rule in every subagent delegation prompt
+  (market-scout, investor, reviewer) and require subagent reports in English.
+- Never mix languages: no Polish in conversation or in artifacts.
+
 ## Ground rules
 
 - `AGENTS.md` invariants bind every run. The two with teeth: token economy
