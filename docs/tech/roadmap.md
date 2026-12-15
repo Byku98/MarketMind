@@ -6,10 +6,14 @@ when all of them pass, not when the code exists.
 
 ## Tracking
 
-- **GitHub is the mirror**: one milestone per phase, one issue per task.
-  Close the issue only when its exit condition passes.
-- **Sync rule**: any scope/plan change updates THIS file + design tree +
-  TODO.md in the same commit, and is reflected in the milestone/issue.
+- **GitHub is the task tracker**: one milestone per phase, one labeled issue
+  per actionable item, and one project item per issue. Close an issue only
+  when its exit condition passes. TODO.md is an index of issue numbers and
+  statuses.
+- **Sync rule**: any scope/plan change updates this file, the design tree,
+  and TODO.md in the same commit, then updates the milestone, issue, and
+  project item. Move the project item to In Progress when work starts and
+  Done when it merges.
 - Task tags: 💰 money logic — consult `investor` before building.
   🔍 source questions — dispatch `market-scout`.
 - Status marks: `[x]` done · `[~]` in progress · `[ ]` open.
@@ -207,12 +211,15 @@ Goal: deployed on SEOHost, updated by tag, observable. Depends on Phase 1–4.
 
 - Trunk-based: `main` is the only long-lived branch; no `develop`, no
   environment branches.
-- `main` protected — no force-push, no deletion; direct push allowed (solo);
-  short-lived `feat/`/`fix/` branches for risky/multi-commit work, deleted
-  after merge.
+- `main` protected — no force-push or deletion. Every change starts on a
+  short-lived `fix/`, `feat/`, `ux/`, `refactor/`, `docs/`, or `chore/` branch,
+  one logical change per branch. Push it to origin at creation. Squash-merge
+  with a descriptive message and delete the local branch afterward. Keep
+  the remote branch while review is in flight.
 - Release = semver tag `vX.Y.Z` pushed on `main`. Branch heads never deploy.
-  Hotfix = commit to `main`, bump patch tag. Release artifacts kept for
-  rollback (redeploy previous artifact).
+  Hotfix = `fix/` branch, squash-merge, then patch tag. Release artifacts
+  kept for rollback (redeploy previous artifact). Before a tag or any push
+  that touches production/demo hosting, warn the user and await approval.
 - Secrets never enter git on any branch: `.env` exists only on the server;
   runtime secrets live in the encrypted DB / env vars.
 - [ ] **5.3 Rollback drill** — redeploy previous release artifact once,

@@ -27,19 +27,25 @@ instead of 8 hours of web reading).
   buy/sell suggestions, placement calls (IKE/IKZE vs savings), or P/L
   interpretations. Its risk-first pushback is part of the quality gate:
   the developer builds the machinery, the investor vets the money logic.
-- **Spin up subagents liberally** — background research, parallel
-  implementation tasks, long verification runs. Keep your own context lean;
-  report synthesis to the user.
+- **Use named specialists when their gate applies.** The scout vets source
+  reliability; the investor vets money logic; the reviewer runs the pre-merge
+  gate. The main session owns integration and independent verification.
 - **Start and end with memory.** Run `/session-start` at session start and
   `/session-log` at session end; they maintain the design tree, SESSION_LOG,
   and TODO files.
+- **Track issue first.** Create or select a labeled GitHub issue; set its
+  project status to In Progress before starting the branch. TODO.md indexes
+  issue numbers and statuses. On merge, close the issue or set Done and sync
+  the project item. Human-only steps belong in the umbrella issue.
 - **Plan changes propagate.** When scope or plan shifts, update
   `docs/tech/roadmap.md`, `docs/planning/design-tree.md`, and TODO.md
-  together in one commit, and mirror the change to GitHub milestones/issues —
-  the roadmap's Tracking section defines the rules.
-- **Ship on trunk.** Work lands on `main` (short-lived `feat/`/`fix/` branches
-  for risky work); a semver tag `vX.Y.Z` pushed on `main` is the deploy
-  button. Full branching + release rules: `AGENTS.md` conventions and
+  together in one commit, then mirror the change to GitHub milestones,
+  issues, and project items.
+- **Ship through reviewed branches.** Use one pushed, categorized short-lived
+  branch per change, then squash-merge to `main` after the reviewer gate.
+  Delete the local branch after merge. A semver tag `vX.Y.Z` pushed on `main`
+  is the release button; warn the user and await approval before a tag or
+  push that touches production/demo hosting. Full rules: `AGENTS.md` and
   roadmap 5.2.
 
 ## Language policy (MANDATORY)
