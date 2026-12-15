@@ -10,6 +10,40 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-15 — Issue tree close-out: milestones verified, title pass completed
+
+**Done:** Close-out of the sub-issue expansion and board restructure (details
+in the entry below and PRs #49/#51/#55) — final state summarized once here.
+Verified live: all 7 milestones dated (Phase 0 2026-12-31, Phase 1 2026-11-30
+record, Phase 2 2027-01-31, Phase 3 2027-02-28, Phase 4 2027-03-31, Phase 5
+2027-04-15, Deferred undated); board "MarketMind roadmap" final layout is ALL
+issues as items with sub-issue rows nested under umbrella rows (earlier
+umbrella-only experiment reversed per user feedback; 47 rows at restructure).
+Completed the `Phase <n>[.<task>]:` title pass: sub-issues #28–#44 still
+carried `P<n>:` prefixes (the earlier pass covered only #1–#21, #48, #50,
+#53, #54 despite logging "ALL") — renamed all 17, so the codified "never
+`P<n>`" rule now holds repo-wide. Reconciliation fix: closed **#54** (Phase 1
+umbrella) as the phase record — TODO.md already listed it Done and all
+sub-issues #3–#9 are Done; Phase 1 milestone now 8 closed / 0 open. #45 (PAT
+revoke) verified still OPEN — the single human-only blocker; #46–#48 also
+open under #24 as expected. TODO.md verified current; no index changes needed.
+
+**Gotchas:** Board could not be re-verified this session — plain `gh` (the
+default fine-grained PAT) fails Projects V2 with `user.projectV2` not
+accessible, and the classic PAT was not in hand. Follow-up one-shot PAT
+touch-up: confirm the #54 board item shows Done (closing the issue does not
+update its project status). Standing Windows gotcha confirmed again: keep
+ASCII hyphens in any gh argv strings; #54's close comment and all renamed
+titles are ASCII-only.
+
+**Branch state:** `main` @ `4fa95d9` at session start, clean, in sync; this
+close-out shipped as PR #56 (`docs/close-out-issue-tree`, docs-only,
+review-gate exempt), squash-merged to `main`.
+
+**Next:** user revokes the classic PAT (#45) — still pending, NOT confirmed
+done. Then Phase 2 build: #10 (symbol registry design) or #15 (scheduler).
+One-shot classic PAT touch-up: set the #54 board item to Done.
+
 ## 2026-12-15 — Roadmap tasks expanded into sub-issues (NetVisor pattern)
 
 **Done:** Created 21 granular issues from roadmap Phases 3–5 + the user
