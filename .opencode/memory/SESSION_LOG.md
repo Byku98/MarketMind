@@ -20,6 +20,10 @@ the 💰 investor gate, #34 = P3/last), #18 → #37–#40 + existing #21 (4.1–
 Umbrella bodies (#17/#18/#19/#24) rewritten to reference sub-issues.
 Labels: 3.x enhancement+P1 (3.7 P3), 4.x enhancement+P2, 5.x chore+P1,
 umbrella items chore+P2; milestones follow their phase (5.5 → Phase 5).
+Consistency follow-up: Phase 2 had standalone issues (#10–#16) but no
+umbrella — created **#50** (Collectors umbrella) and linked #10–#16 as its
+sub-issues (verified 7/7). Phase 0 stays umbrella-free by design: one open
+task (#1); Phase 1 stays unumbrella'd (all 7 closed, board shows Done).
 TODO.md index + Operational rules updated with the sub-issue convention.
 
 **Gotchas:** `gh issue create --milestone` does not accept the milestone

@@ -32,13 +32,15 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
 ## Open — Phase 0 and Phase 2
 
 - [ ] #1 — Domain glossary (docs, P1; backlog)
-- [ ] #15 — Scheduler and run log (enhancement, P1; backlog)
-- [ ] #11 — GPW archive collector (enhancement, P1; backlog)
-- [ ] #12 — RSS pipeline (enhancement, P1; backlog)
-- [ ] #14 — NBP collector (enhancement, P2; backlog)
-- [ ] #13 — myfund REST client (enhancement, P1; backlog)
-- [ ] #10 — Symbol registry design (enhancement, P1; backlog)
-- [ ] #16 — Collection orchestration (enhancement, P2; backlog)
+- [ ] #50 — Collectors umbrella (enhancement, P1; backlog) — sub-issues
+      #10–#16 (roadmap 2.0–2.6; #13 carries the 💰 investor gate)
+- [ ] #10 — Symbol registry design (enhancement, P1; backlog) — sub of #50
+- [ ] #11 — GPW archive collector (enhancement, P1; backlog) — sub of #50
+- [ ] #12 — RSS pipeline (enhancement, P1; backlog) — sub of #50
+- [ ] #13 — myfund REST client (enhancement, P1; backlog) — sub of #50
+- [ ] #14 — NBP collector (enhancement, P2; backlog) — sub of #50
+- [ ] #15 — Scheduler and run log (enhancement, P1; backlog) — sub of #50
+- [ ] #16 — Collection orchestration (enhancement, P2; backlog) — sub of #50
 
 ## Open — later phases
 
