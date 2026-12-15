@@ -37,8 +37,8 @@ ASCII hyphens in any gh argv strings; #54's close comment and all renamed
 titles are ASCII-only.
 
 **Branch state:** `main` @ `4fa95d9` at session start, clean, in sync; this
-close-out shipped on `docs/close-out-issue-tree` → squash-merge (docs-only,
-review-gate exempt).
+close-out shipped as PR #56 (`docs/close-out-issue-tree`, docs-only,
+review-gate exempt), squash-merged to `main`.
 
 **Next:** user revokes the classic PAT (#45) — still pending, NOT confirmed
 done. Then Phase 2 build: #10 (symbol registry design) or #15 (scheduler).
