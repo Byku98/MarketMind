@@ -10,6 +10,30 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-15 — Roadmap tasks expanded into sub-issues (NetVisor pattern)
+
+**Done:** Created 21 granular issues from roadmap Phases 3–5 + the user
+umbrella, linked as GitHub sub-issues: #17 → #28–#36 (3.1–3.9; #32/#33 carry
+the 💰 investor gate, #34 = P3/last), #18 → #37–#40 + existing #21 (4.1–4.5),
+#19 → #41–#44 (5.1–5.4; 5.5 TLS/subdomain is user-side → #48 under #24),
+#24 → #45–#48 (PAT revoke, myfund subscription, folder rename, TLS).
+Umbrella bodies (#17/#18/#19/#24) rewritten to reference sub-issues.
+Labels: 3.x enhancement+P1 (3.7 P3), 4.x enhancement+P2, 5.x chore+P1,
+umbrella items chore+P2; milestones follow their phase (5.5 → Phase 5).
+TODO.md index + Operational rules updated with the sub-issue convention.
+
+**Gotchas:** `gh issue create --milestone` does not accept the milestone
+number — pass the title (em dash included). Sub-issue linking API:
+`POST /repos/{o}/{r}/issues/{n}/sub_issues` with the issue DATABASE id (not
+the number). Old issue numbers #26/#27 gaps belong to PRs.
+
+**Branch state:** docs commit for TODO/session-log sync pending merge; main
+otherwise clean and synced.
+
+**Next:** user action #45 (revoke PAT) first; then build work starts at #10
+(symbol registry design) or #15 (scheduler) per Phase 2; Phase 3 sub-issues
+wait on Phase 2 data flow.
+
 ## 2026-12-15 — Final verification sweep; handoff thread closed
 
 **Done:** No new code or docs — this entry closes the thread recorded in the

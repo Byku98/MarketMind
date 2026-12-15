@@ -21,6 +21,9 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
 - Fine-grained PATs cannot access GitHub Projects V2; board operations need a
   classic PAT with `repo` + `project` scopes, passed one-shot via `GH_TOKEN`
   and revoked afterward (NetVisor-proven approach).
+- Phase umbrellas carry their granular tasks as GitHub sub-issues (NetVisor
+  pattern): work happens on sub-issues; the parent tracks phase progress and
+  its sub-issues progress field.
 
 ## In progress
 
@@ -39,15 +42,19 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
 
 ## Open — later phases
 
-- [ ] #17 — AI intelligence (enhancement, P1; backlog)
-- [ ] #18 — Web surfaces (enhancement, P2; backlog)
-- [ ] #21 — Secrets cutover (enhancement, P1; backlog)
-- [ ] #19 — Ops and deployment (chore, P1; backlog)
+- [ ] #17 — AI intelligence (enhancement, P1; backlog) — umbrella; sub-issues
+      #28–#36 (roadmap 3.1–3.9; #32/#33 carry the 💰 investor gate)
+- [ ] #18 — Web surfaces (enhancement, P2; backlog) — umbrella; sub-issues
+      #21, #37–#40 (roadmap 4.1–4.5)
+- [ ] #21 — Secrets cutover (enhancement, P1; backlog) — sub-issue of #18
+- [ ] #19 — Ops and deployment (chore, P1; backlog) — umbrella; sub-issues
+      #41–#44 (roadmap 5.1–5.4; 5.5 is user-side, tracked as #48 under #24)
 - [ ] #20 — Deferred backlog (enhancement, P3; backlog)
 - [ ] #25 — Vision doc rewrite, sections 2/5/7/10 (docs, P3; backlog)
-- [ ] #24 — User actions pending umbrella (chore, P2; tracking issue —
-      PAT revocation, myfund public-portfolio subscription, local folder
-      rename)
+- [ ] #24 — User actions pending umbrella (chore, P2; tracking issue) —
+      sub-issues #45 (PAT revocation), #46 (myfund public-portfolio
+      subscription), #47 (local folder rename), #48 (TLS + subdomain, user
+      side)
 
 ## Closed — foundation
 
