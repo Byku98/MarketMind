@@ -29,7 +29,14 @@ TODO.md index + Operational rules updated with the sub-issue convention.
 **Gotchas:** `gh issue create --milestone` does not accept the milestone
 number — pass the title (em dash included). Sub-issue linking API:
 `POST /repos/{o}/{r}/issues/{n}/sub_issues` with the issue DATABASE id (not
-the number). Old issue numbers #26/#27 gaps belong to PRs.
+the number). Old issue numbers #26/#27 gaps belong to PRs. GitHub Projects
+AUTO-ADDS sub-issues of project items as flat rows — board was re-scoped to
+UMBRELLA-ONLY (user choice 2026-12-15): removed #10–#16 and #28–#48 item
+rows (plus #21; it lives under #18's sub-issues), added #50; re-delete
+verified stable (18→17 rows). Board ops via classic PAT: `gh project
+item-delete <number> --owner <login> --id <item-id>` (no `--project-id`
+flag). If umbrella expanders show empty (children not project items),
+sub-issue progress is still visible on the parent issues.
 
 **Branch state:** docs commit for TODO/session-log sync pending merge; main
 otherwise clean and synced.
