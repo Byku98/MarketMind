@@ -10,6 +10,35 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-15 — NetVisor workflow alignment in progress
+
+**Done:** Opened #22 (`docs`, `P1`), set its GitHub issue status to In progress,
+and pushed `docs/align-netvisor-workflow`. Updated the MarketMind agent,
+branch, issue, review, and release instructions in AGENTS.md, the roadmap,
+design tree, OpenCode agent, Codex agent definition, and TODO issue index.
+The previously local Codex agent definitions and source-research skill are
+included in this branch. Verified 15 pytest tests, ruff, four TOML files, and
+`git diff --check`.
+
+**Gotchas:** The active `gh` token is invalid; Git Credential Manager provides
+repository access, but its token cannot query GitHub Projects v2. Issue #22's
+native status is In progress via REST. The legacy TODO entries and existing
+issues still need issue-index and label reconciliation. No release or deploy
+was attempted.
+
+**Branch state:** `docs/align-netvisor-workflow` pushed to origin; review and
+merge pending.
+
+**Next:** Locate the classic PAT with Projects access, attach #22 to the
+MarketMind project (or establish the project), reconcile legacy TODO entries
+and issue labels, then complete the docs-only merge and session close-out.
+
+## 2026-12-14 — Local Codex configuration
+
+- Added MarketMind Codex role definitions, a bootstrap section in AGENTS.md, and the market-source-research skill. Codex loads both levels of guidance and discovers the skill.
+- The MyFund MCP endpoint is configured. It returned HTTP 401 without OAuth. GitHub also rejected the active local PAT with HTTP 401.
+- The changes are local and uncommitted on main. No app, issue, release, or deployment work was performed. The desktop project still needs to be added from this folder.
+
 ## 2026-11-30 — Phase 1 complete; myfund/Discord/MCP verified live
 
 **Done:**

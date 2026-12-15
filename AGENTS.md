@@ -51,23 +51,36 @@ FTP-only CI deploy).
   are deleted on sight — a test earns its place by catching something, or
   it doesn't exist.
 - Commits: conventional (`feat:`, `fix:`, `docs:`, `chore:`).
-- **Branching**: trunk-based — `main` only, protected (no force-push/deletion),
-  direct push allowed (solo); short-lived `feat/`/`fix/` branches for risky
-  work; tags `vX.Y.Z` on `main` = release button. Full rules: roadmap 5.2.
-- **Pre-merge review gate:** every change landing on `main` (branch merge or
-  direct push, docs-only commits exempt) runs the `code-review` skill on the
+- **Branching**: one logical change per short-lived `fix/`, `feat/`, `ux/`,
+  `refactor/`, `docs/`, or `chore/` branch. Push the branch to origin when
+  created. Squash-merge to protected `main` with a descriptive squash message;
+  delete the local branch afterward. Keep the remote branch while review is
+  in flight. No direct pushes to `main`. Full rules: roadmap 5.2.
+- **Pre-merge review gate:** every squash-merge to `main` (docs-only commits
+  exempt) runs the `code-review` skill on the
   branch diff vs merge-base first — dispatched through the per-project
   `reviewer` subagent (the skill is shared methodology, the reviewer is
   per-repo). Findings are addressed or explicitly waived by the user.
   Reviewer duties + gate details: `.opencode/agent/reviewer.md`.
 - **Plan sync**: `docs/tech/roadmap.md` is the plan and `docs/planning/design-tree.md`
-  holds the decisions. Any scope or plan change updates roadmap + design tree +
-  TODO.md in the same commit, and is mirrored to GitHub milestones/issues
-  (milestone per phase, issue per task; close an issue only when its exit
-  condition passes).
+  holds the decisions. Any scope or plan change updates both and the TODO
+  issue index in the same commit, then updates the matching GitHub milestone,
+  issue, and project item. Close an issue only when its exit condition passes.
+- **Issue-first tracking**: every actionable item has a GitHub issue with a
+  type and `P1`/`P2`/`P3` label. If either is unclear, ask the user. Set its
+  project status to In Progress before or when starting the branch; set Done
+  on merge. TODO.md lists issue numbers and statuses, not task bodies. Human
+  actions belong in a User actions pending umbrella issue. Keep binding
+  release and deploy rules under TODO.md Operational rules.
+- **Shipped-change upkeep**: before calling work done, sync README, diagrams
+  and rendered output when structure changes, API contract docs when endpoints
+  change, issues and project fields, and session memory. Verify type-check,
+  build, and tests personally; report exact commands and counts.
 - ADRs in `docs/adr/` (numbered); glossary in `docs/glossary.md` when created.
 - Deploys: FTP(S) upload-only — `data/`, `.env`, `logs/` stay untouched on
-  the server; manual DirectAdmin restart; smoke check `/health`.
+  the server; manual DirectAdmin restart; smoke check `/health`. Tags on
+  `main` trigger releases once CI/CD exists. Before a tag or any push that
+  touches production/demo hosting, warn the user and wait for approval.
 - Secrets: encrypted-at-rest DB table, master key from env var only; admin
   panel is write-only (masked hint, values never returned); env vars override.
 
@@ -81,13 +94,16 @@ FTP-only CI deploy).
 - `investor` — 20y-experience investor. Consult before wiring any buy/sell,
   placement, or P/L logic; risk-first pushback is the quality gate. May also
   run directly as the session agent for money-logic work.
-- `session-log` (global) — memory writer; run `/session-log` at session end.
-- **BB Tasks sync (session-close step):** after TODO.md is updated, reconcile
-  the bb Tasks kanban (tracker project `MM`) with it — list
-  (`bb tasks list --project MM --json`), create tasks for new open items
-  (P1→high, P2→medium, P3→low; label feat/docs/infra/user-step; `todo` vs
-  `backlog` per phase), mark done/removed items `done`/`canceled` with one
-  evidence comment each, fix status/priority drift. The TODO.md file stays
-  the source of truth; the kanban is its projection. A `*/5 * * * *` watchdog
-  automation (auto_fnhy4ijgue4) covers edits made outside sessions, and the
-  repo's local post-commit hook triggers the same watchdog on TODO.md commits.
+- `reviewer` (per-project) — read-only standards and spec review before merge.
+- `session-log` (global) — writes the newest-first session entry and TODO
+  issue index at session end.
+
+
+## Codex execution
+
+For Codex, the main session acts as the MarketMind developer and orchestrator
+described in `.opencode/agent/marketmind.md`. Read the latest
+`.opencode/memory/SESSION_LOG.md` and `.opencode/memory/TODO.md` at session
+start. Use the project agents in `.codex/agents/` and the repo skill
+`market-source-research` for their specified workflows. This file governs
+when older agent notes disagree about branching, issues, or releases.

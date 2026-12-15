@@ -2,6 +2,23 @@
 
 Priority scale: 1 = now, 2 = next, 3 = later.
 
+## Active workflow work
+
+- [ ] #22 — Align agents and delivery workflow with NetVisor (in progress; P1)
+
+## Operational rules
+
+- Start each change from a labeled GitHub issue and set its project status to
+  In Progress before or when creating a categorized branch. Push the branch
+  at creation; review and squash-merge to `main`; delete the local branch.
+- A semver tag on `main` triggers deployment once CI/CD exists. Before a tag
+  or push that touches production/demo hosting, warn the user and await OK.
+  FTP(S) deployment preserves server `data/`, `.env`, and `logs/`; restart
+  manually in DirectAdmin and smoke-check `/health`.
+- This file is an issue index. New actionable entries require a GitHub issue
+  number and status. Historical entries below predate this rule and need
+  reconciliation against the issue tracker before their next status change.
+
 ## From NetVisor session (2026-12-03)
 
 - [x] **P2** Wire the mandatory pre-merge code-review gate — DONE 2026-12-03

@@ -132,6 +132,17 @@ MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
         bonds macro layer (Q25 low priority), OKI live (2027)
 ```
 
+## Workflow decision (2026-12-15)
+
+MarketMind follows NetVisor's issue-first delivery workflow: a labeled GitHub
+issue and project item own each task; the TODO file is an issue index. Work
+starts on a pushed, categorized short-lived branch after its project status
+moves to In Progress. Changes reach `main` by reviewed squash-merge, and the
+local branch is deleted. A semver tag on `main` remains the release trigger;
+production/demo-facing tags and pushes require the user's approval. The
+MarketMind hosting target remains SEOHost Passenger with FTP(S) upload and a
+manual DirectAdmin restart.
+
 ## Open questions (current frontier)
 
 **Tree closed 2026-11-29 — all decision branches settled.** Remaining items
