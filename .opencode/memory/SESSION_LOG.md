@@ -23,7 +23,10 @@ included in this branch. Verified 15 pytest tests, ruff, four TOML files, and
 **Gotchas:** The active `gh` token is invalid; Git Credential Manager provides
 repository access, but its token cannot query GitHub Projects v2. Issue #22's
 native status is In progress via REST. The legacy TODO entries and existing
-issues still need issue-index and label reconciliation. No release or deploy
+issues still need issue-index and label reconciliation. Disabled the stale
+local `.git/hooks/post-commit` BB Tasks trigger by renaming it to
+`post-commit.bb-tasks.disabled`; the referenced `bb.cmd` path no longer
+exists. The external BB watchdog still needs inspection. No release or deploy
 was attempted.
 
 **Branch state:** `docs/align-netvisor-workflow` pushed to origin; review and
