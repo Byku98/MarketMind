@@ -10,6 +10,39 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-15 — NetVisor workflow alignment CLOSED; roadmap board created
+
+**Done:** Completed the ChatGPT handoff on #22. PR #23 marked ready and
+squash-merged as `125bc99` (docs-only, review-gate exempt); local branch
+deleted, remote branch kept as granular history; #22 auto-closed.
+Labels settled (user-confirmed): #17 `enhancement`+`P1`, #18 `enhancement`+`P2`,
+#19 `chore`+`P1`, #20 `enhancement`+`P3`; created missing `chore` and `P3`
+labels. Legacy actions mapped: **#24** (User actions pending umbrella: PAT
+revocation, myfund public-portfolio subscription + holdings retest, local
+folder rename) and **#25** (vision doc rewrite sections 2/5/7/10, docs P3).
+BB watchdog verified inert with evidence (comment on #22): bb app
+uninstalled, hook disabled, no scheduled tasks / Run keys; stray bb worktree
+at `C:\Users\Byczki\.bb\...\worktrees\thr_f8f63ivjmz-1\MarketPulse` removed
+and its local branch deleted. **Projects V2 unblocked** via user-provided
+classic PAT one-shot through `GH_TOKEN` (fine-grained PATs cannot access
+Projects V2 — same NetVisor finding): created "MarketMind roadmap"
+(users/Byku98/projects/4), attached all 24 issues, statuses verified twice:
+#2–#9 Done, #22 Done, everything else Todo. TODO.md index rewritten to the
+final state.
+
+**Gotchas:** the user's classic PAT has very broad scopes (`admin:org`,
+`workflow`, …) — revocation pending (tracked in #24). PowerShell `>` redirect
+writes UTF-16 — don't pipe gh JSON output through it for Python parsing;
+`gh project item-list` JSON carries a flat top-level `status` per item, no
+fieldValues digging needed. `gh issue close` failed harmlessly because the
+merge auto-closed #22 first.
+
+**Branch state:** `main` in sync with origin, clean, no open work branches.
+
+**Next:** user revokes the classic PAT (#24). Next build work per TODO:
+#10 symbol registry design or #15 scheduler (Phase 2). Nothing else pending
+from the workflow-alignment thread.
+
 ## 2026-12-15 — NetVisor workflow alignment in progress
 
 **Done:** Opened #22 (`docs`, `P1`), set its GitHub issue status to In progress,

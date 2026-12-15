@@ -1,9 +1,9 @@
 # MarketMind — issue index
 
-GitHub Issues owns actionable work. The roadmap holds sequence and exit criteria;
-this file lists issue numbers and current state. Historical notes remain in Git
-history, the design tree, and the session log. Issue #22 tracks migration of
-legacy actions that had no issue number.
+GitHub Issues owns actionable work. The roadmap holds sequence and exit
+criteria; this file lists issue numbers and current state. Project board:
+"MarketMind roadmap" (users/Byku98/projects/4). Workflow alignment (#22)
+closed 2026-12-15; legacy actions mapped to #24 and #25.
 
 ## Operational rules
 
@@ -15,32 +15,39 @@ legacy actions that had no issue number.
   FTP(S) deployment preserves server `data/`, `.env`, and `logs/`; restart
   manually in DirectAdmin and smoke-check `/health`.
 - New issues need a type label and `P1`/`P2`/`P3` priority label. Ask the user
-  when either is unclear. Human-only steps belong in a User actions pending
-  umbrella issue. When work merges, close its issue or set Done and sync the
-  project item. Session close-out reconciles this index with GitHub.
+  when either is unclear. Human-only steps belong in the User actions pending
+  umbrella issue (#24). When work merges, close its issue or set Done and sync
+  the project item. Session close-out reconciles this index with GitHub.
+- Fine-grained PATs cannot access GitHub Projects V2; board operations need a
+  classic PAT with `repo` + `project` scopes, passed one-shot via `GH_TOKEN`
+  and revoked afterward (NetVisor-proven approach).
 
 ## In progress
 
-- [ ] #22 — Align agents and delivery workflow with NetVisor (P1; In progress)
+(none)
 
 ## Open — Phase 0 and Phase 2
 
-- [ ] #1 — Domain glossary (P1; backlog)
-- [ ] #15 — Scheduler and run log (P1; backlog)
-- [ ] #11 — GPW archive collector (P1; backlog)
-- [ ] #12 — RSS pipeline (P1; backlog)
-- [ ] #14 — NBP collector (P2; backlog)
-- [ ] #13 — myfund REST client (P1; backlog)
-- [ ] #10 — Symbol registry design (P1; backlog)
-- [ ] #16 — Collection orchestration (P2; backlog)
+- [ ] #1 — Domain glossary (docs, P1; backlog)
+- [ ] #15 — Scheduler and run log (enhancement, P1; backlog)
+- [ ] #11 — GPW archive collector (enhancement, P1; backlog)
+- [ ] #12 — RSS pipeline (enhancement, P1; backlog)
+- [ ] #14 — NBP collector (enhancement, P2; backlog)
+- [ ] #13 — myfund REST client (enhancement, P1; backlog)
+- [ ] #10 — Symbol registry design (enhancement, P1; backlog)
+- [ ] #16 — Collection orchestration (enhancement, P2; backlog)
 
 ## Open — later phases
 
-- [ ] #17 — AI intelligence (backlog; metadata to reconcile under #22)
-- [ ] #18 — Web surfaces (backlog; metadata to reconcile under #22)
-- [ ] #21 — Secrets cutover (P1; backlog)
-- [ ] #19 — Ops and deployment (backlog; metadata to reconcile under #22)
-- [ ] #20 — Deferred backlog (backlog; metadata to reconcile under #22)
+- [ ] #17 — AI intelligence (enhancement, P1; backlog)
+- [ ] #18 — Web surfaces (enhancement, P2; backlog)
+- [ ] #21 — Secrets cutover (enhancement, P1; backlog)
+- [ ] #19 — Ops and deployment (chore, P1; backlog)
+- [ ] #20 — Deferred backlog (enhancement, P3; backlog)
+- [ ] #25 — Vision doc rewrite, sections 2/5/7/10 (docs, P3; backlog)
+- [ ] #24 — User actions pending umbrella (chore, P2; tracking issue —
+      PAT revocation, myfund public-portfolio subscription, local folder
+      rename)
 
 ## Closed — foundation
 
@@ -52,3 +59,8 @@ legacy actions that had no issue number.
 - [x] #7 — Secrets layer (Done)
 - [x] #8 — DB schema and migrations (Done)
 - [x] #9 — Admin auth (Done)
+
+## Closed — workflow
+
+- [x] #22 — Align agents and delivery workflow with NetVisor (Done,
+      2026-12-15; PR #23 squash-merged `125bc99`)
