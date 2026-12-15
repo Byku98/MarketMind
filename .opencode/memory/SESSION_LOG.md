@@ -13,17 +13,19 @@ Format per entry:
 ## 2026-12-15 — NetVisor workflow alignment in progress
 
 **Done:** Opened #22 (`docs`, `P1`), set its GitHub issue status to In progress,
-and pushed `docs/align-netvisor-workflow`. Updated the MarketMind agent,
-branch, issue, review, and release instructions in AGENTS.md, the roadmap,
-design tree, OpenCode agent, Codex agent definition, and TODO issue index.
+and pushed `docs/align-netvisor-workflow` with draft PR #23. Updated the
+MarketMind agent, branch, issue, review, and release instructions in AGENTS.md,
+the roadmap, design tree, OpenCode agent, Codex agent definition, and TODO
+issue index. Backfilled documented type/priority labels on #1, #10–#16, and
+#21; issue #22 records remaining legacy actions.
 The previously local Codex agent definitions and source-research skill are
 included in this branch. Verified 15 pytest tests, ruff, four TOML files, and
 `git diff --check`.
 
 **Gotchas:** The active `gh` token is invalid; Git Credential Manager provides
 repository access, but its token cannot query GitHub Projects v2. Issue #22's
-native status is In progress via REST. The legacy TODO entries and existing
-issues still need issue-index and label reconciliation. Disabled the stale
+native status is In progress via REST. Existing phase issues #17–#20 still
+need type/priority labels. Disabled the stale
 local `.git/hooks/post-commit` BB Tasks trigger by renaming it to
 `post-commit.bb-tasks.disabled`; the referenced `bb.cmd` path no longer
 exists. The external BB watchdog still needs inspection. No release or deploy
@@ -33,8 +35,9 @@ was attempted.
 merge pending.
 
 **Next:** Locate the classic PAT with Projects access, attach #22 to the
-MarketMind project (or establish the project), reconcile legacy TODO entries
-and issue labels, then complete the docs-only merge and session close-out.
+MarketMind project (or establish the project), create issues for the unmapped
+legacy actions listed in #22, settle labels on #17–#20, inspect the BB
+watchdog, then complete the docs-only merge and session close-out.
 
 ## 2026-12-14 — Local Codex configuration
 
