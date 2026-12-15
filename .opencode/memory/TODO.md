@@ -23,7 +23,10 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
   and revoked afterward (NetVisor-proven approach).
 - Phase umbrellas carry their granular tasks as GitHub sub-issues (NetVisor
   pattern): work happens on sub-issues; the parent tracks phase progress and
-  its sub-issues progress field.
+  its sub-issues progress field. Every issue (umbrellas AND sub-issues) is a
+  board item; GitHub nests sub-issue rows under their umbrella row.
+- Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
+  prefix is reserved for priority labels (`P1`/`P2`/`P3`).
 
 ## In progress
 
@@ -31,7 +34,8 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
 
 ## Open — Phase 0 and Phase 2
 
-- [ ] #1 — Domain glossary (docs, P1; backlog)
+- [ ] #53 — Phase 0 umbrella (docs, P1; tracking) — sub-issues #1, #2
+- [ ] #1 — Domain glossary (docs, P1; backlog) — sub of #53
 - [ ] #50 — Collectors umbrella (enhancement, P1; backlog) — sub-issues
       #10–#16 (roadmap 2.0–2.6; #13 carries the 💰 investor gate)
 - [ ] #10 — Symbol registry design (enhancement, P1; backlog) — sub of #50
@@ -60,6 +64,7 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
 
 ## Closed — foundation
 
+- [x] #54 — Phase 1 umbrella (chore, P1) — record; sub-issues #3–#9 all Done
 - [x] #2 — myfund account and REST key (Done)
 - [x] #3 — Architecture document (Done)
 - [x] #4 — ADRs (Done)

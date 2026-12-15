@@ -26,6 +26,17 @@ sub-issues (verified 7/7). Phase 0 stays umbrella-free by design: one open
 task (#1); Phase 1 stays unumbrella'd (all 7 closed, board shows Done).
 TODO.md index + Operational rules updated with the sub-issue convention.
 
+**Later same day (user-driven restructure):** board policy REVERSED from
+umbrella-only to all-issues-nested (user wanted sub-issues IN the project):
+re-added #10–#16 and #28–#48 as items (47 rows total). Phase 0/1 umbrellas
+created: **#53** (Phase 0, docs+P1; sub-issues #1, #2) and **#54** (Phase 1,
+chore+P1; sub-issues #3–#9 closed record). ALL `P<n>` title prefixes
+renamed to `Phase <n>[.<task>]:` (#1–#21, #48, #50) — `P` was colliding
+with P1/P2/P3 priority labels. GOTCHA: PowerShell/Python subprocess on
+Windows mangles em dashes in `gh issue edit --title` args (turned into
+U+FFFD) — use ASCII hyphens in issue titles passed through argv; bodies via
+UTF-8 `--body-file` are safe.
+
 **Gotchas:** `gh issue create --milestone` does not accept the milestone
 number — pass the title (em dash included). Sub-issue linking API:
 `POST /repos/{o}/{r}/issues/{n}/sub_issues` with the issue DATABASE id (not
