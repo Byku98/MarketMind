@@ -10,6 +10,51 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-23 — Deploy scaffold: Passenger packaging + tag-driven FTP release (#73)
+
+**Done:** Phase 5.1 (#41) scaffold merged on `main` as `e3ce613` (PR #73,
+review gate PASS-WITH-NOTES, findings addressed):
+- `passenger_wsgi.py` — embedded-uvicorn WSGI shim per ADR 0006 (free-port
+  daemon thread, `/backend` mount-prefix strip via SCRIPT_NAME +
+  `MARKETMIND_BASE_PATH`, percent-encoded paths, 411 on unknown-length
+  bodies, 503/502 logging, no orphan server on timeout).
+- `app/main.py` — `/health` now returns `version` from generated
+  `build_info.json` (falls back `dev`).
+- `requirements.txt` + `.env.example`; CI (`ci.yml`) and tag-driven
+  `release.yml`: gates (tag-on-main check, requirements==pyproject check,
+  ruff, pytest) -> package with build_info -> GitHub Release asset ->
+  upload-only FTP deploy (`SamKirkland/FTP-Deploy-Action` pinned SHA,
+  `FTP_SERVER_DIR` default `/backend/`) -> manual DirectAdmin restart ->
+  `/health` smoke requiring the pushed tag's version.
+- `docs/tech/deploy.md` setup/release/rollback guide; README deploy pointer;
+  `tests/test_passenger_wsgi.py` (16 pytest pass, ruff clean); ADR 0006 and
+  roadmap 5.1 local-smoke wording updated (WSGI shim test, not gunicorn).
+- Model overrides switched to `opencode-go/deepseek-v4.1-flash` in repo
+  `.opencode/agent/reviewer.md` and global `~/.config/opencode/agents/{hq,session-log}.md`
+  (reviewer subagent works again). User added repo secrets FTP_HOST/FTP_USER/
+  FTP_PASS.
+
+**Gotchas:** reviewer's configured old model `openrouter/z-ai/glm-5.3-flash`
+was unavailable — user approved switch to DS V4.1 Flash 1214. Smoke must
+match `version` or it could pass against the stale Passenger process.
+Dependency changes need manual `pip install -r requirements.txt` in the app
+venv after deploy (workflow cannot run pip). Plain FTP kept (NetVisor
+precedent); switch to FTPS if SEOHost confirms. CI workflow runs on PR/push
+main; first run was queued at close.
+
+**Branch state:** `main` @ `e3ce613`, clean, synced; remote branch kept,
+local branch deleted.
+
+**Next:** user server setup in DirectAdmin — create subdomain + DNS/TLS
+(#48), Python 3.13 app at `/domains/marketmind.tomaszbyczek.pl/backend`
+(URL path `/backend`, startup `passenger_wsgi.py`, entry `application`),
+create `/backend/.env` from `.env.example` (SECRET_MASTER_KEY,
+APP_ADMIN_PASSWORD), then first tag `v0.1.0` (requires user OK); after deploy
+run `pip install -r requirements.txt` in the app venv + restart; smoke checks
+`/health` version. Then start Phase 2 collectors (#15 scheduler first or
+#10 symbol registry). Board status for #41/#57-#71 still pending classic PAT
+(#45).
+
 ## 2026-12-23 — Multi-tenant Discord pivot: grilling closed + plan-sync
 
 **Done:** Grilled and settled the multi-tenant Discord pivot, then shipped the
