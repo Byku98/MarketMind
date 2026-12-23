@@ -2,8 +2,9 @@
 
 GitHub Issues owns actionable work. The roadmap holds sequence and exit
 criteria; this file lists issue numbers and current state. Project board:
-"MarketMind roadmap" (users/Byku98/projects/4). Workflow alignment (#22)
-closed 2026-12-15; legacy actions mapped to #24 and #25.
+"MarketMind roadmap" (users/Byku98/projects/4). Multi-tenant Discord pivot
+(2026-12-23): ADRs 0007/0008, Phase 6 umbrella #57; planned issues
+#58–#67 created, deferred backlog #68–#71 added under #20.
 
 ## Operational rules
 
@@ -20,13 +21,24 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
   the project item. Session close-out reconciles this index with GitHub.
 - Fine-grained PATs cannot access GitHub Projects V2; board operations need a
   classic PAT with `repo` + `project` scopes, passed one-shot via `GH_TOKEN`
-  and revoked afterward (NetVisor-proven approach).
+  and revoked afterward (NetVisor-proven approach). **2026-12-23 board sync
+  pending:** issues/milestones created and edited via fine-grained PAT; add
+  #57–#71 to the board and set statuses when a classic PAT is available (#45).
 - Phase umbrellas carry their granular tasks as GitHub sub-issues (NetVisor
   pattern): work happens on sub-issues; the parent tracks phase progress and
   its sub-issues progress field. Every issue (umbrellas AND sub-issues) is a
   board item; GitHub nests sub-issue rows under their umbrella row.
 - Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
   prefix is reserved for priority labels (`P1`/`P2`/`P3`).
+- No admin panel/admin login (ADR 0008): operator tokens, LLMs, models, MCPs,
+  secrets live in the server env/config file only. Subscriber config via
+  Discord slash commands; per-subscriber myfund credentials encrypted
+  per subscriber, write-only, redact from logs, never in channel text.
+- Discord is invite-only: owner = subscriber #1 with owner role; fixed
+  bot-provisioned private channel set (`#assistant`, `#purchased`, `#stocks`,
+  `#etfs`, `#bonds`, `#crypto` placeholder, `#investors`, `#daily`), global
+  `#howto` + `#requests`; users can't create/remove/rename channels or change
+  routing. Public web = sanitized showcase only.
 
 ## In progress
 
@@ -46,21 +58,61 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
 - [ ] #15 — Scheduler and run log (enhancement, P1; backlog) — sub of #50
 - [ ] #16 — Collection orchestration (enhancement, P2; backlog) — sub of #50
 
-## Open — later phases
+## Open — Phase 3
 
 - [ ] #17 — AI intelligence (enhancement, P1; backlog) — umbrella; sub-issues
       #28–#36 (roadmap 3.1–3.9; #32/#33 carry the 💰 investor gate)
-- [ ] #18 — Web surfaces (enhancement, P2; backlog) — umbrella; sub-issues
-      #21, #37–#40 (roadmap 4.1–4.5)
-- [ ] #21 — Secrets cutover (enhancement, P1; backlog) — sub-issue of #18
+
+## Open — Phase 4 (sanitized public showcase only)
+
+- [ ] #18 — Web surfaces umbrella (enhancement, P2; backlog) — sub-issues
+      #37, #39, #40, #21
+- [ ] #37 — Phase 4.1 Public landing (enhancement, P2) — sub of #18
+- [ ] #39 — Phase 4.3 Sanitization tests (enhancement, P2) — sub of #18
+- [ ] #40 — Phase 4.4 tsc gate live (enhancement, P2) — sub of #18
+- [ ] #21 — Phase 4.5 Secret rotation and env hygiene (enhancement, P1;
+      re-scoped per ADR 0008) — sub of #18
+
+## Open — Phase 5 (ops)
+
 - [ ] #19 — Ops and deployment (chore, P1; backlog) — umbrella; sub-issues
       #41–#44 (roadmap 5.1–5.4; 5.5 is user-side, tracked as #48 under #24)
-- [ ] #20 — Deferred backlog (enhancement, P3; backlog)
-- [ ] #25 — Vision doc rewrite, sections 2/5/7/10 (docs, P3; backlog)
+
+## Open — Phase 6 (Discord multi-tenant interface, pivot 2026-12-23)
+
+- [ ] #57 — Phase 6 umbrella (enhancement, P1; backlog) — sub-issues #58–#67
+- [ ] #58 — Phase 6.1 Multi-tenant data model + invite-only onboarding
+      (enhancement, P1) — sub of #57
+- [ ] #59 — Phase 6.2 Discord interaction endpoint + slash-command surface
+      (enhancement, P1) — sub of #57
+- [ ] #60 — Phase 6.3 Per-subscriber channel provisioning + language
+      preference (enhancement, P1) — sub of #57
+- [ ] #61 — Phase 6.4 Config agent loop — triage, diff proposal, approval,
+      audit (enhancement, P1) — sub of #57
+- [ ] #62 — Phase 6.5 Source catalog — approved vs default-checked, shared
+      fetch cache (enhancement, P1) — sub of #57
+- [ ] #63 — Phase 6.6 Purchased ledger, #daily summary, myfund wallet linking
+      (enhancement, P1) — sub of #57 (in scope; OAuth primary + modal key
+      fallback)
+- [ ] #64 — Phase 6.7 #investors public portfolio tracking (enhancement, P2)
+      — sub of #57 (gated on #46)
+- [ ] #65 — Phase 6.8 #crypto placeholder under construction (enhancement, P3)
+      — sub of #57
+- [ ] #66 — Phase 6.9 Shared group/overview channels (enhancement, P2; design
+      later) — sub of #57
+- [ ] #67 — Phase 6.10 Runtime agent model — shared pipeline, subscriber
+      profiles, investor gate (enhancement, P1) — sub of #57
+
+## Open — user actions and deferred backlog
+
 - [ ] #24 — User actions pending umbrella (chore, P2; tracking issue) —
       sub-issues #45 (PAT revocation), #46 (myfund public-portfolio
-      subscription), #47 (local folder rename), #48 (TLS + subdomain, user
-      side)
+      subscription; gates #64), #47 (local folder rename), #48 (TLS +
+      subdomain; prerequisite for Discord interactions endpoint)
+- [ ] #20 — Deferred backlog umbrella (enhancement, P3; backlog) —
+      sub-issues #68 (paid subscriptions/billing), #69 (per-subscriber
+      quotas), #70 (crypto data sourcing), #71 (URL-fetch optimization and
+      cost dashboards); plus #25 vision-doc rewrite (docs, P3)
 
 ## Closed — foundation
 
@@ -70,11 +122,15 @@ closed 2026-12-15; legacy actions mapped to #24 and #25.
 - [x] #4 — ADRs (Done)
 - [x] #5 — Repo skeleton, gates, health (Done)
 - [x] #6 — Config layer (Done)
-- [x] #7 — Secrets layer (Done)
+- [x] #7 — Secrets layer (Done; admin UI entry retired by ADR 0008, secrets
+      service retained for per-subscriber myfund creds)
 - [x] #8 — DB schema and migrations (Done)
-- [x] #9 — Admin auth (Done)
+- [x] #9 — Admin auth (Done; retired from product by ADR 0008; removal
+      cleanup in Phase 6)
 
-## Closed — workflow
+## Closed — workflow and removed
 
 - [x] #22 — Align agents and delivery workflow with NetVisor (Done,
       2026-12-15; PR #23 squash-merged `125bc99`)
+- [x] #38 — Phase 4.2 Admin UI (closed not planned 2026-12-23; admin panel
+      removed by ADR 0008)

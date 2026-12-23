@@ -11,16 +11,19 @@ ETFs and bonds instead of 8 hours of web reading.
 
 - Collectors: GPW XLS archives, news RSS, myfund portfolios, NBP FX
 - Token-tiered AI pipeline (cheap triage → strong synthesis, pre-filtered)
-- Daily briefing delivered to Discord; sanitized public landing page
-- Personal tool — SQLite (WAL), FastAPI, in-process scheduler
+- Multi-tenant Discord app: invite-only subscribers with private fixed
+  channels, configured through slash commands and an approval-gated
+  config agent; no admin panel (operator config in the server env file)
+- Sanitized public showcase page — no login, no strategy details
+- SQLite (WAL), FastAPI, in-process scheduler, SEOHost/Passenger deploy
 
 ## Status
 
-- Design: closed (`docs/planning/design-tree.md`) — plan in
-  `docs/tech/roadmap.md`, decisions in `docs/adr/`
+- Design: closed (`docs/planning/design-tree.md`) — multi-tenant Discord
+  pivot 2026-12-23 (`docs/adr/0007`, `0008`); plan in `docs/tech/roadmap.md`
 - **Phase 1 complete** — FastAPI skeleton, encrypted secrets, DB +
-  migrations, admin auth, `/health`
-- Next: Phase 2 collectors
+  migrations, `/health` (admin auth retired by ADR 0008)
+- Next: Phase 2 collectors + Phase 6 Discord multi-tenant interface
 
 ## Development
 
@@ -31,5 +34,5 @@ python -m venv .venv
 .venv/Scripts/pytest                      # gate 2
 ```
 
-Configuration lives in a gitignored `.env` (`SECRET_MASTER_KEY`,
-`APP_ADMIN_PASSWORD`, source keys). See `docs/tech/architecture.md`.
+Configuration lives in a gitignored `.env` on the server (`SECRET_MASTER_KEY`,
+LLM/source keys, Discord bot token; see `docs/tech/architecture.md`).
