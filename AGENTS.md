@@ -1,10 +1,12 @@
 # AGENTS.md — MarketMind
 
 AI-powered financial market intelligence: collectors (GPW XLS, RSS, myfund REST,
-NBP) → token-tiered AI pipeline → daily briefing delivered to Discord, plus a
-sanitized public landing page and an admin config page. Personal tool, no
-end-user auth. Deploys the NetVisor way (SEOHost shared hosting, Passenger,
-FTP-only CI deploy).
+NBP) → token-tiered AI pipeline → per-subscriber briefings delivered to Discord,
+plus a sanitized public showcase. Multi-tenant, invite-only Discord app (owner
++ invited subscribers); Discord slash commands are the only subscriber
+configuration surface, and there is no admin panel — operator config lives in
+the server env/config file. Deploys the NetVisor way (SEOHost shared hosting,
+Passenger, FTP-only CI deploy).
 
 ## Where the truth lives
 
@@ -22,23 +24,34 @@ FTP-only CI deploy).
 - Site = marketmind.tomaszbyczek.pl.
 - One name everywhere in code and docs.
 
-## Hard invariants (grilling, 2026-11-29)
+## Hard invariants (grilling, 2026-11-29; multi-tenant pivot 2026-12-23)
 
 1. **Token economy**: tiered models (cheap triage → strong synthesis),
    rule-based pre-filtering before every LLM call, URL-hash caching, batched
-   summarization. A strong model only ever sees pre-filtered, triaged input.
-2. **Discord-first delivery**: full details go to Discord channels via
-   webhook; the public web page carries sanitized info only (sources,
-   public-portfolio briefings) — a LinkedIn-facing showcase.
+   summarization. A strong model only ever sees pre-filtered, triaged input —
+   including the Discord config agent (triage gate first). Fetches are shared
+   globally; per-subscriber feeds are filtered views, never duplicate fetches.
+2. **Discord-first delivery & interaction**: full details go to
+   per-subscriber Discord channels; the public web page carries sanitized
+   showcase info only (sources, collected stats, public-portfolio briefings)
+   — a LinkedIn-facing showcase. Discord is the only subscriber interaction
+   surface (slash commands/modals/buttons); no admin web panel/login.
 3. **LLM config is env/config-driven**: provider, baseURL, API key, per-task
-   model all come from deployment configuration (OpenRouter first).
-4. **SQLite (WAL)**, schema written Postgres-migratable.
-5. **Two-tier portfolio model**: long-term (IKE/IKZE) vs savings (3–12
-   months); buy/sell suggestions and P/L tracking driven by the myfund
-   wallet.
+   model — all tokens, LLMs, models, MCPs, secrets live in the server
+   env/config file (OpenRouter first; ADR 0008).
+4. **SQLite (WAL)**, schema written Postgres-migratable, multi-tenant from
+   day 1.
+5. **Two-tier portfolio model**: long-term (IKE/IKZE/OKI) vs savings (3–12
+   months; omitted wrapper = regular taxable purchase); buy/sell suggestions
+   and P/L tracking driven by the subscriber's myfund wallet(s) or manual
+   ledger until linked. Money logic always passes the `investor` gate.
 6. **Shared-hosting reality**: single FastAPI app + in-process APScheduler.
 7. **Dynamic market composition**: tracked symbols change over time; the
    system tracks the changes.
+8. **Invite-only multi-tenant isolation**: owner = subscriber #1 with owner
+   role; per-subscriber data, credentials, and agent profiles stay isolated;
+   channels are a fixed bot-provisioned set (users can't add/remove/rename or
+   change routing); no secret is accepted in channel text.
 
 ## Conventions
 
@@ -81,8 +94,10 @@ FTP-only CI deploy).
   the server; manual DirectAdmin restart; smoke check `/health`. Tags on
   `main` trigger releases once CI/CD exists. Before a tag or any push that
   touches production/demo hosting, warn the user and wait for approval.
-- Secrets: encrypted-at-rest DB table, master key from env var only; admin
-  panel is write-only (masked hint, values never returned); env vars override.
+- Secrets: operator tokens/LLM keys/MCP creds/secrets live in the server
+  env/config file only (gitignored, deploy-untouched). Per-subscriber myfund
+  credentials are stored encrypted per subscriber (write-only, redacted,
+  unlinkable); values never appear in channel text, logs, or API responses.
 
 ## Agents & skills
 

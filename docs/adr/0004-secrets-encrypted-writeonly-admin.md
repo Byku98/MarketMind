@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted, 2026-11-30
+Accepted, 2026-11-30. Superseded 2026-12-23 by ADR 0008 (admin panel removed;
+env-only operator config; encrypted secrets retained only for per-subscriber
+myfund credentials).
 
 ## Context
 

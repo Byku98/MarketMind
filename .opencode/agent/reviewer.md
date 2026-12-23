@@ -17,7 +17,7 @@ don't implement.
 2. **Diff review**: for the changes in question check — correctness;
    compliance with the AGENTS.md hard invariants (token economy: every LLM
    call pre-filtered; Discord-first: full details only to Discord, sanitized
-   public page; secrets never logged/committed, admin values never returned;
+   public page; secrets never logged/committed, per-subscriber credentials never returned;
    schema stays Postgres-migratable); conventional commit; English-only
    code/comments.
 3. **Regression scan**: list what else the change could have broken —

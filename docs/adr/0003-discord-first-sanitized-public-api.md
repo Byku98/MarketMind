@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted, 2026-11-30
+Accepted, 2026-11-30. Amended by ADR 0007 (2026-12-23): delivery becomes
+Discord-interactive per-subscriber channels; the sanitized public read-model
+guarantee is unchanged.
 
 ## Context
 

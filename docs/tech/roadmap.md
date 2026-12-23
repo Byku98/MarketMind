@@ -37,6 +37,11 @@ Status: **done** (2026-11-29) except marked items.
 
 ## Phase 1 — Foundation — ✅ DONE 2026-11-30
 
+Pivot note (2026-12-23, ADR 0008): admin panel removed from the product. The
+built admin auth surface (1.7) is retired from the product; the encrypted
+secrets service (1.5) stays and is repurposed for per-subscriber myfund
+credentials (Phase 6.6). Cleanup tracked in Phase 6.
+
 Goal: a runnable FastAPI app with config, secrets, DB, and admin auth —
 the spine everything else plugs into. All tasks 1.1–1.7 done; exit criteria
 met (gates green, boot smoke `/health` 200, issues #3–#9 closed). Next:
@@ -88,7 +93,9 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
 - [ ] **2.0 Symbol registry design** — dynamic tracked set: WIG20/WIG80
       constituents, GPW ETFs (incl. kalendarium-driven composition changes),
       US large caps; per-source symbol mapping (GPW ticker ≠ Yahoo symbol);
-      admin-manageable; feeds 🔍 per-ticker Yahoo URL generation.
+      per-subscriber tracked symbols configured via Discord slash commands
+      (Phase 6.2/6.5) over an owner-curated catalog; feeds 🔍 per-ticker Yahoo
+      URL generation.
 - [ ] **2.1 GPW archive collector** — daily XLS downloads (akcje, indeksy,
       ETF, obligacje) after market close (~17:30 CET); parse (openpyxl) →
       `prices`; raw XLS archived under `data/gpw/` for re-parse; handle
@@ -118,7 +125,8 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
 - [ ] **2.5 Scheduler + run log** — APScheduler in-process; job registry with
       per-source jitter; retry + exponential backoff; failure isolation
       (one collector's exception never kills the run); `job_runs` row per
-      execution (status, counts, duration, error); admin API to inspect.
+      execution (status, counts, duration, error); owner inspection via
+      Discord `/status` (admin API removed by ADR 0008).
 - [ ] **2.6 Collection orchestration** — daily full run sequence + per-source
       independent schedules; "collected today" flag per source; stale-source
       detection (no data in N days → flag in run log + briefing note).
@@ -140,59 +148,65 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
 - [ ] **3.2 Triage tier** — cheap model (per-task model from settings) rates
       filtered articles: relevance/sentiment/actionability; batched N per
       call; per-call cost logged (`job_runs` or `llm_calls` table).
-- [ ] **3.3 Synthesis tier** — strong model for company analysis (watchlist-
-      driven) and market summary; prompt templates versioned in repo;
-      outputs cached by content hash with TTL.
+- [ ] **3.3 Synthesis tier** — strong model for company analysis (tracked-
+      symbol/holdings-driven) and market summary; prompt templates versioned
+      in repo; outputs cached by content hash with TTL.
 - [ ] **3.4 Content cache** — URL-hash keyed summary cache (skips re-summing
-      unchanged content); hit-rate visible in admin.
-- [ ] **3.5 💰 P/L engine** — cost basis from myfund holdings × current prices
-      (GPW close + NBP FX for USD/EUR positions); realized vs unrealized;
-      per-tier (long-term vs savings) aggregation. Model reviewed by
-      `investor` before wiring.
+      unchanged content); hit-rate visible via owner `/status`.
+- [ ] **3.5 💰 P/L engine** — cost basis from myfund holdings (multiple
+      wallets aggregated) or the manual purchase ledger until a wallet is
+      linked × current prices (GPW close + NBP FX for USD/EUR positions);
+      realized vs unrealized; per-tier (long-term vs savings) aggregation.
+      Model reviewed by `investor` before wiring.
 - [ ] **3.6 💰 Suggestion engine** — buy/sell candidates + placement logic
-      (wrapper limits, horizon, illiquidity) from holdings + market state;
-      every template and rule passes `investor` review BEFORE first
-      generation run; suggestions carry rationale + downside statement.
+      (wrapper limits IKE/IKZE/OKI, horizon, illiquidity) from holdings +
+      market state; every template and rule passes `investor` review BEFORE
+      first generation run (and runtime analysis prompts run only on
+      prefiltered input); suggestions carry rationale + downside statement.
 - [ ] **3.7 💰 Bond suggestion (LOW priority — last)** — community datasets
       (pinned) + NBP rates → buy/no-buy note. Extend if macro layer arrives.
-- [ ] **3.8 Briefing composer** — sections: market overview, watchlist
-      companies, portfolio (P/L + suggestions), bonds note; per-channel
-      formatting for `daily-briefing`; graceful empty-data days (briefing
-      says what's missing, never silent).
-- [ ] **3.9 Discord delivery** — webhook client (URL from secrets/env), rate
-      limits, retry; delivery failures alert to the same channel.
+- [ ] **3.8 Briefing composer** — sections: market overview, macro/country
+      mood, watchlist companies, portfolio (P/L + suggestions), bonds note;
+      routed into per-subscriber fixed channels (`#stocks`, `#etfs`, `#bonds`,
+      `#purchased`, `#daily`) in the subscriber's chosen language; graceful
+      empty-data days (briefing says what's missing, never silent).
+- [ ] **3.9 Discord delivery** — bot REST client (token from server env) to
+      per-subscriber channels; webhook fallback only for owner/legacy single
+      channel; rate limits, retry; delivery failures alert to the same channel.
 
-Exit criteria: end-to-end daily run produces a real briefing in a real
-Discord channel from live data; token cost per briefing measured and stored;
-zero model calls happen on unfiltered raw sets (assert in tests); every
-suggestion template has an investor-review pass recorded; empty day degrades
-with a stated reason.
+Exit criteria: end-to-end daily run produces a real briefing in real Discord
+channels from live data; token cost per briefing measured and stored per
+subscriber; zero model calls happen on unfiltered raw sets (assert in tests);
+every suggestion template has an investor-review pass recorded; empty day
+degrades with a stated reason; channel delivery follows fixed routing.
 
 ## Phase 4 — Web surfaces
 
-Goal: public showcase + admin config UI. Depends on Phase 1–3.
+Goal: public sanitized showcase only (pivot 2026-12-23: admin UI removed by
+ADR 0008; config happens in Discord, Phase 6). Depends on Phase 1–3.
 
 - [ ] **4.1 Public landing** — sanitized data endpoints + static frontend
-      (Vite+React): sources in use, capability highlights, briefings derived
-      from tracked PUBLIC portfolios only. Sanitization is enforced by
-      endpoint design (public API physically cannot serve strategy data).
-- [ ] **4.2 Admin UI** — same frontend, auth-gated section: secrets
-      management (add/replace/delete, masked), per-task model config, spend
-      dashboard (from `llm_calls`), tracked sets editor (portfolios, portals,
-      symbols), company watchlist editor.
+      (Vite+React): sources in use, capability highlights, collected-data stats
+      (counts, categories, freshness), briefings derived from tracked PUBLIC
+      portfolios only. Sanitization is enforced by endpoint design (public API
+      physically cannot serve strategy data). No login, no config surface, no
+      per-subscriber data.
+- [x] ~~4.2 Admin UI~~ — REMOVED 2026-12-23 (ADR 0008): no admin panel, no
+      admin login; operator config is server env/config file only.
 - [ ] **4.3 Sanitization tests** — automated check: every public endpoint
-      response asserted free of holdings, suggestions, P/L, internal config.
+      response asserted free of holdings, suggestions, P/L, per-subscriber
+      data, and internal config.
 - [ ] **4.4 tsc gate live** — frontend typecheck joins CI gates.
-- [ ] **4.5 Secrets cutover** — migrate bootstrap `.env` secrets (myfund API
-      key, Discord webhook) into the encrypted secrets DB via the admin UI;
-      regenerate the myfund key + recreate the Discord webhook first (both
-      were pasted into a chat session); after cutover `.env` keeps only
-      `SECRET_MASTER_KEY` + `APP_ADMIN_PASSWORD`; verify precedence (env > DB)
-      and masked display.
+- [ ] **4.5 Secret rotation and env hygiene** (re-scoped 2026-12-23, ADR
+      0008) — rotate secrets exposed in chat on 2026-11-30 (myfund key,
+      Discord webhook/bot token, MCP tokens); confirm server env/config file
+      is the only home for system secrets (never repo, logs, or Discord
+      channel text); `/health` self-test intact; redaction checked.
+      Per-subscriber myfund credentials belong to Phase 6.6.
 
-Exit criteria: public API provably serves zero strategy specifics (4.3
-green); admin can manage every knob from the UI without code or direct DB
-access; mobile-readable landing.
+Exit criteria: public API provably serves zero strategy specifics or
+per-subscriber data (4.3 green); showcase includes collected-data stats and is
+mobile-readable; zero admin surface shipped.
 
 ## Phase 5 — Ops
 
@@ -234,10 +248,87 @@ Exit criteria: tag → deployed → smoke-green, executed twice end-to-end;
 rollback drill done once; a simulated collector failure produces a Discord
 alert within its run.
 
+## Phase 6 — Discord multi-tenant interface
+
+Goal: invite-only subscribers configure and receive their own feeds entirely
+through Discord, with no admin panel. Decisions: ADR 0007 (interaction,
+channels, agents, source states), ADR 0008 (env-only operator config).
+Depends on Phase 1–3; starts alongside Phase 2 collectors. Prerequisites:
+#48 public HTTPS for Discord interactions endpoint; #46 public portfolio
+data for `#investors`; myfund OAuth callback verification debt.
+
+- [ ] **6.1 Multi-tenant data model + invite-only onboarding** — subscriber/
+      agent profile schema from day 1 (tracked symbols, ledger, source
+      preferences, language, per-subscriber LLM/job logs, audit rows); owner
+      = subscriber #1 with owner role; owner invites member → role → bot
+      provisions private category. No self-serve signup, no billing.
+- [ ] **6.2 Discord interaction endpoint + slash-command surface** — FastAPI
+      HTTP interactions endpoint (signature verification, 3s ack + deferred
+      follow-up), no Gateway websocket, no message-content intent. Commands
+      (English): `/track add|remove`, `/purchase add|edit|remove`,
+      `/source request`, `/source list`, `/investor request`,
+      `/myfund link|unlink`, `/settings language`, `/config show`, `/status`.
+      Audit row per mutation.
+- [ ] **6.3 Per-subscriber channel provisioning + language preference** —
+      private category with fixed bot-provisioned channels: `#assistant`,
+      `#purchased`, `#stocks`, `#etfs`, `#bonds`, `#crypto` (placeholder),
+      `#investors`, `#daily`; server-global `#howto` and `#requests`. Fixed
+      routing, users cannot create/delete/rename. Feed/reply language PL/EN
+      per subscriber; commands stay English.
+- [ ] **6.4 Config agent loop** — cheap triage gate first (off-topic
+      instructions and secrets refused; only triaged input reaches the strong
+      config agent); agent prints proposed config diff; author-only approval
+      buttons (~15 min expiry, newer proposal replaces old); apply + audit
+      row. Channel set/routing not user-configurable.
+- [ ] **6.5 Source catalog** — approved (opt-in; fetched only while ≥1
+      subscriber opts in) vs default-checked (fetched every cycle); shared
+      global fetch/cache by URL hash; per-subscriber filtered views;
+      `/source request` → `#requests` thread, public discussion, owner-only
+      approve/deny, owner promotes approved → default-checked. Relevance
+      includes country/global macro news as market-mood input.
+- [ ] **6.6 Purchased ledger, `#daily` summary, myfund wallet linking** —
+      manual `/purchase add|edit|remove` modal (symbol, asset type, qty,
+      price, date, currency, wrapper IKE/IKZE/OKI; omitted = regular taxable
+      purchase) while unlinked. Myfund linking: OAuth primary (public HTTPS
+      callback verification); modal API-key fallback encrypted per subscriber
+      (write-only, redacted, `/myfund unlink`); multiple wallets aggregated
+      into `#purchased` and `#daily` (daily gains/losses). Once a private
+      wallet is linked, manual `/purchase` remains available but is obsolete —
+      data comes from myfund wallets. Owner key in server env.
+- [ ] **6.7 `#investors` public portfolio tracking** — curated public
+      portfolio catalog + `/investor request` flow via `#requests`; posts
+      snapshot diffs of tracked wallets (new/exited/resized positions) between
+      updates; gated on #46; graceful "no linked public portfolio data yet".
+- [ ] **6.8 `#crypto` placeholder** — fixed channel posts only an "under
+      construction" notice; no crypto collection or analysis (sourcing
+      deferred #70).
+- [ ] **6.9 Shared group/overview channels** — in current scope; design
+      discussion happens later once core works; this issue tracks the design
+      follow-up and spawns implementation issues.
+- [ ] **6.10 Runtime agent model** — shared stateless pipeline + per-
+      subscriber stored agent profiles; major agent = orchestrator; investor
+      gate = build-time review of templates/rules + runtime analysis prompts
+      over prefiltered per-subscriber context (rationale + downside);
+      per-subscriber LLM logging; no per-user persistent agent processes.
+- [ ] **Cleanup task** (part of 6.1/6.2) — remove dead Phase 1 admin auth/
+      secrets-admin code and admin-owned settings per ADR 0008.
+
+Exit criteria: invited subscriber gets private fixed channels and configures
+feeds through slash commands + agent diff approval; shared catalog states +
+shared fetch cache tested; myfund linking (OAuth or modal fallback) feeds
+`#purchased` and `#daily`; `#investors` diff posts per updates (or documented
+data-blocked empty state); no admin surface; public showcase sanitization
+tests green; gates green.
+
 ## Deferred (parked, not planned)
 
+- Billing: paid subscriptions / self-serve access (#68)
+- Per-subscriber quota enforcement (#69) — logging exists from day 1
+- Crypto data sourcing (#70) — `#crypto` placeholder only until then
+- URL-fetch optimization and cost dashboards (#71)
 - Interactive dashboard (charts, company pages) — post-MVP
-- Discord bot + community read-only channels + user chat — post-MVP
+- Discord community extras beyond fixed channels (community read-only
+  channels, user chat) — post-MVP
 - Prediction ledger, RAG — post-MVP
 - Bonds macro layer (world/Poland status → bonds vs stocks) — Q25, low
   priority

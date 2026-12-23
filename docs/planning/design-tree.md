@@ -1,7 +1,8 @@
 # MarketMind — Design Tree
 
-Grilling session state (2026-11-29). Every decision branches into the decisions
-hanging off it. ✅ = settled, ❓ = open (owner: user), 🔍 = fact (verified by research).
+Grilling session state (started 2026-11-29; **multi-tenant pivot 2026-12-23**).
+Every decision branches into the decisions hanging off it. ✅ = settled,
+❓ = open (owner: user), 🔍 = fact (verified by research), ⏸ = deferred.
 
 ## Tree
 
@@ -9,159 +10,168 @@ hanging off it. ✅ = settled, ❓ = open (owner: user), 🔍 = fact (verified b
 MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 ├── Identity
 │   ├── ✅ Name: tool + repo = MarketMind (github.com/Byku98/MarketMind);
-│   │   public URL = marketmind.tomaszbyczek.pl (Q28; old marketpulse
-│   │   references are naming residue, fixed 2026-11-30).
-│   ├── ✅ Purpose: AI-powered financial market intelligence — saves the user time:
+│   │   public URL = marketmind.tomaszbyczek.pl (Q28).
+│   ├── ✅ Purpose: AI-powered financial market intelligence — saves time:
 │   │   briefings on stocks/ETFs/bonds behavior instead of 8h of web reading
-│   └── ✅ Q2 Primary user: personal tool, NO app auth for end users in MVP.
-│       Post-MVP community layer lives in Discord: bots post to read-only
-│       channels, users chat in open channels. App gains ONE admin login (Q26).
+│   └── ✅ Multi-tenant invite-only Discord app (pivot 2026-12-23; ADR 0007):
+│       owner = subscriber #1 with owner role; subscribers invited by owner
+│       (invite → role → bot provisions private category). Multi-tenant data
+│       model from day 1. NO web end-user auth, NO admin panel — Discord is
+│       the only interaction surface. Self-serve signup, billing, quotas
+│       ⏸ deferred backlog (#68/#69). Output language per subscriber PL/EN
+│       (commands stay English). Shared group channels in scope, design later.
 ├── Investment focus
 │   ├── ✅ Q7 Market scope: Poland (WIG20/WIG80 stocks, GPW ETFs, WIG indices)
-│   │   + US popular large caps (mega-cap tech now). Composition is DYNAMIC —
-│   │   the system must track changes in what is popular over time.
-│   │   ETF analytics: WIG80, Nasdaq, emerging markets, core, min-volatility.
-│   ├── ✅ Q8 Account model: two tiers — long-term (IKE/IKZE wrappers) vs
-│   │   savings (3–12 months horizon, ETFs/stocks). App SUGGESTS placement:
-│   │   which buys belong in long-term wrappers, which stay liquid.
-│   │   ✅ PLUS buy/sell suggestions driven by the myfund wallet: what the
-│   │   user actually bought + live profit/loss tracking feed the suggestion
-│   │   engine. Polish treasury bonds: buy/no-buy suggestions included (macro
-│   │   layer low priority — see Q25). Investment logic vetted by the
-│   │   `investor` agent (20y experience) — see Agent team.
-│   └── 🔍 Accounts: IKE 28 260 PLN/2026, IKZE 11 304 / 16 956 JDG,
-│       OKI launches 2027-01-01 (Belka-exempt, no cap) → live tracking deferred
+│   │   + US popular large caps; dynamic composition tracked over time;
+│   │   ETF analytics; crypto = fixed #crypto placeholder only ("under
+│   │   construction", no data; sourcing ⏸ #70)
+│   ├── ✅ Q8 Account model: two tiers — long-term (IKE/IKZE) vs savings
+│   │   (3–12 months), wrappers IKE/IKZE/OKI; uptake default = regular
+│   │   taxable purchase when wrapper omitted. App suggests placement, buy/sell
+│   │   from actual holdings, P/L tracking. Polish treasury bonds low priority.
+│   │   Money logic vetted by `investor` agent.
+│   └── 🔍 Accounts: IKE 28 260 PLN/2026, IKZE 11 304 / 16 956 JDG, OKI
+│       launches 2027-01-01 (live tracking deferred to 2027)
 ├── Data sources (🔍 verified 2026-11-27 unless noted)
-│   ├── Market data: GPW "Archiwum notowań" free XLS (akcje/indeksy/ETF/obligacje);
-│   │   stooq bot-blocked (PoW) — not used; NBP free FX/rates API
+│   ├── Market data: GPW "Archiwum notowań" free XLS (akcje/indeksy/ETF/
+│   │   obligacje); stooq bot-blocked; NBP free FX/rates API
 │   ├── News RSS (live-verified): bankier.pl, parkiet.com, money.pl,
-│   │   strefainwestorow.pl; stockwatch.pl has NO feed and bot-blocks.
-│   │   ✅ Which portals to track = curated shortlist built by research
-│   │   (market-scout agent), configurable in admin page (Q14)
-│   ├── myfund.pl: ✅ VERIFIED LIVE 2026-11-30 (scout + probe). REST API
-│   │   https://myfund.pl/API/v1 (key as URL query param, `.php` paths,
-│   │   read-only, 5-min cache) → ✅ Q9 in-app source. Own wallets only —
-│   │   public portfolios reachable only via in-app subscription (untested).
-│   │   Official MCP https://myfund.pl/mcp/ (OAuth/DCR, verified live:
-│   │   14 tools) — ✅ connected in OpenCode for dev-phase agent work;
-│   │   richer than REST (positions, prices, disclosures, tax) → candidate
-│   │   for the money-logic tier (Phase 3/4). ✅ Curated "GOOD portfolios"
-│   │   shortlist — researched, locked-in defaults, configurable in admin
-│   │   page.
-│   └── ✅ Q25 Treasury bonds + macro: community datasets (0xbartix/portfel-dane,
-│       obrotomierz/obligacje-skarbowe, pinned) + web-sourced macro context
-│       (world + Poland status → bonds vs stocks behavior). LOW PRIORITY —
-│       after the core pipeline works.
+│   │   strefainwestorow.pl + staggered set in sources-shortlist.md.
+│   │   ✅ Relevance = investing/finance including country & global macro
+│   │   news (rates, CPI, politics, geopolitics) as market-mood input.
+│   │   Feed relevance filtering at ingest; off-topic USER INSTRUCTIONS are
+│   │   refused by triage, feeds themselves are not rejected.
+│   ├── Source catalog (pivot 2026-12-23): two states — ✅ approved (opt-in per
+│   │   subscriber; fetched only while ≥1 subscriber opts in) vs ✅
+│   │   default-checked (fetched every cycle). Shared global fetch/cache by
+│   │   URL hash; per-subscriber filtered views. New URL requests via
+│   │   #requests thread; owner approves/denies; owner promotes to
+│   │   default-checked.
+│   ├── myfund.pl: ✅ VERIFIED LIVE 2026-11-30. REST API v1 (key query param,
+│   │   `.php` paths, read-only, 5-min cache); official MCP verified live
+│   │   (OAuth/DCR/PKCE, 14 tools) — candidate for money-logic tier.
+│   │   Public portfolios only reachable via in-app subscription (untested,
+│   │   #46). ✅ Per-subscriber linking: OAuth primary + modal API-key
+│   │   fallback encrypted per subscriber; multiple wallets aggregated;
+│   │   owner key in server env. Manual /purchase ledger until linked, then
+│   │   obsolete. #investors tracks tracked public portfolio diffs.
+│   └── ✅ Q25 Treasury bonds + macro: community datasets + web-sourced macro
+│       context. LOW PRIORITY after core pipeline.
 ├── AI layer
-│   ├── ✅ Q12 Provider: fully configurable via deployment env/config
+│   ├── ✅ Q12 Provider: fully configurable via deployment env/config file
 │   │   (provider, baseURL, API key, model per task). OpenRouter first.
-│   └── ✅ Q13 Token economy = HARD INVARIANT: tiered models (cheap triage /
-│       strong synthesis), rule-based pre-filtering before any LLM call,
-│       URL-hash content caching, batched summarization (N articles per call)
+│   │   All tokens/LLMs/models/MCPs/secrets from server env/config file only
+│   │   (ADR 0008, no admin panel).
+│   ├── ✅ Q13 Token economy = HARD INVARIANT: tiered models (cheap triage /
+│   │   strong synthesis), rule-based pre-filtering before any LLM call,
+│   │   URL-hash content caching, batched summarization. Config agent on
+│   │   Discord also triaged first; per-subscriber spend logged.
+│   └── ✅ Runtime agents (pivot 2026-12-23): one shared stateless pipeline
+│       (collect → filter → triage → per-subscriber relevance/routing →
+│       synthesis); each subscriber = stored agent profile (no per-user
+│       persistent processes); major agent = orchestrator; investor gate =
+│       build-time review of templates/rules + runtime analysis prompts over
+│       prefiltered input, rationale + downside required.
 ├── Architecture
-│   ├── ✅ Q10 Single FastAPI app + in-process APScheduler (shared hosting —
-│   │   no Docker, no separate worker)
-│   ├── ✅ Q18 DB: SQLite (WAL), schema written Postgres-migratable
-│   ├── ✅ Q19 Frontend: TypeScript + Vite + React, static export served by
-│   │   LiteSpeed; charts = TradingView Lightweight Charts (dashboard phase).
-│   │   Delivery split:
-│   │   • Public page (no login): shows ONLY sources used, cool fetchable
-│   │     info, briefings derived from checked public myfund portfolios —
-│   │     recruiter-facing showcase ("whoa nice tool"). NO specific details.
-│   │   • Admin config page (✅ Q26 auth: single admin, password in env var,
-│   │     session cookie): AI tokens/models per task, spend tracking, which
-│   │     myfund portfolios + portals to track, AND the COMPANY WATCHLIST —
-│   │     which companies to fetch detailed info for, beyond the global
-│   │     market check.
-│   │   • Full details (charts, company/portfolio analysis) = DISCORD ONLY,
-│   │     split by channels. Interactive dashboard deferred.
-│   └── ✅ Q14 MVP cut:
-│       • Collectors: GPW XLS, RSS pipeline (dedupe, pub-vs-collection
-│         timestamps), myfund REST sync (own + public portfolios), NBP
-│       • AI: token-tiered pipeline, company analysis, daily briefing →
-│         Discord webhook
-│       • Portfolio: long-term vs savings tiers, buy-placement suggestions,
-│         bond buy suggestions (low priority)
-│       • Web: public landing (sanitized) + admin config page
-│       • Deferred: interactive dashboard, Discord bot + community channels,
-│         prediction ledger, RAG, OKI live tracking (2027)
-│   ├── ✅ Secrets & API keys (decided 2026-11-29): secrets table encrypted
-│   │   at rest — master key comes from an env var, never from the DB.
-│   │   Entered once via admin panel, then write-only: admin sees a masked
-│   │   hint (last 4 chars), can replace/delete but NEVER view the value;
-│   │   API responses never return it. Env vars take precedence for deploy
-│   │   override (myfund REST key, Discord webhook, LLM keys all live here).
-│   └── ✅ Agent team (Phase 0): `marketmind` = primary developer agent
-│       (builds the tool, orchestrates); `market-scout` = source researcher
-│       (read-only); `investor` = 20y-experience investor reviewing all
-│       money logic (buy/sell, placement, P/L, bonds-vs-stocks) with
-│       risk-first pushback. Developer and investor talk via the main
-│       session; all spin subagents as needed.
+│   ├── ✅ Q10 Single FastAPI app + in-process APScheduler (shared hosting)
+│   ├── ✅ Q18 DB: SQLite (WAL), schema Postgres-migratable, multi-tenant ids
+│   │   from day 1 (subscriber/agent profiles, per-user ledgers/logs)
+│   ├── ✅ Q19 Frontend: TypeScript + Vite + React static export (LiteSpeed)
+│   │   — PUBLIC SANITIZED SHOWCASE ONLY. No admin UI/login (ADR 0008).
+│   │   Showcase: sources, capability highlights, collected-data stats,
+│   │   public-portfolio briefings. Full details = Discord only.
+│   │   Shared server channels: #howto (manual), #requests (source/portfolio
+│   │   requests in threads; owner approves). Per-subscriber private category
+│   │   with fixed bot-provisioned channels (users cannot add/remove/rename):
+│   │   #assistant, #purchased, #stocks, #etfs, #bonds, #crypto (placeholder),
+│   │   #investors, #daily. Routing is system-owned.
+│   ├── ✅ Q14 MVP cut (updated 2026-12-23): collectors + token-tiered
+│   │   pipeline + Discord slash-command config + per-subscriber channels +
+│   │   private/public portfolio views + public showcase. Deferred:
+│   │   dashboard, full Discord community layer, prediction ledger, RAG, OKI,
+│   │   billing/quotas, crypto data, shared group channel design.
+│   ├── ✅ Q26 (superseded by ADR 0008): no admin panel, no admin login.
+│   │   Operator config lives in server env/config file (secrets, tokens,
+│   │   LLMs, models, MCPs). Per-subscriber myfund credentials encrypted,
+│   │   write-only (reuse secrets service, master key env-only).
+│   │   Discord interaction = slash commands + modals + buttons over HTTP
+│   │   interactions endpoint (signature verified; deferred ack ≤3s; no
+│   │   Gateway websocket). Config agent: triage gate → proposed diff →
+│   │   author-only approval (15 min expiry) → apply + audit. Secrets refused
+│   │   in ordinary input.
+│   └── ✅ Agent team: `marketmind` primary dev; `market-scout` read-only
+│       source researcher; `investor` risk-first money-logic reviewer;
+│       `reviewer` read-only pre-merge gate.
 ├── Delivery channels
-│   ├── ✅ Discord = PRIMARY intelligence channel. ✅ Q22 v1 = plain webhooks
-│   │   into channels of a server THE USER MUST CREATE (none exists yet).
-│   │   Bot + read-only channels + user chat = post-MVP community layer.
-│   └── ✅ Public web landing = sanitized showcase / LinkedIn pointer only
+│   ├── ✅ Discord = PRIMARY and ONLY interaction surface (ADR 0007):
+│   │   per-subscriber private fixed channels + shared #howto/#requests.
+│   │   #purchased = holdings, P/L, hold/sell (rationale + downside);
+│   │   #stocks/#etfs/#bonds = tracked non-owned symbols by asset class
+│   │   (#watched dropped); #daily = daily gains/losses summary from myfund
+│   │   wallets (or manual ledger); #investors = tracked public portfolio
+│   │   diffs. Free beta, invite-only.
+│   └── ✅ Public web landing = sanitized showcase / LinkedIn-facing only
+│       (ADR 0003 read-model guarantee; collected-data stats allowed).
 ├── Deployment (NetVisor principle, verified in ../NetVisor 2026-11-27)
 │   ├── 🔍 Host: SEOHost.pl shared hosting, DirectAdmin, LiteSpeed + Passenger
-│   │   (Python 3.13) — NOT VPS/Docker in prod
 │   ├── 🔍 Pipeline: gates (ruff+pytest+tsc) → build → release → FTP(S)
-│   │   upload-only deploy (never delete data/, .env, logs) → manual
+│   │   upload-only deploy (never touch data/, .env, logs) → manual
 │   │   DirectAdmin restart → smoke check (/health); tag = release button
-│   ├── ✅ Q17 Same principle for MarketMind (subdomain
-│   │   marketmind.tomaszbyczek.pl — renamed from marketpulse, matches tool
-│   │   name). Public page = portfolio showcase: README + last updates, NO specifics
-│   │   (LinkedIn-facing). Target intel lives in Discord, not the web.
-│   ├── ✅ Q20 Repo: GitHub https://github.com/Byku98/MarketMind (NOT GitLab),
-│   │   name kept, solo (user + agent collaborator)
-│   └── ❓ Q21 CI: port NetVisor pipeline to GitHub Actions — deferred,
-│       "we'll see as we go"
-└── Build order → detailed plan with exit criteria lives in
-    │   `docs/tech/roadmap.md` (the plan; update statuses there)
-    ├── Phase 0: workspace agents/subagents + skills (myfund MCP wiring,
-    │   market-source-research), repo conventions — DONE (2026-11-30: user
-    │   blockers cleared — myfund key, Discord webhook, MCP connected).
-    │   Remaining: glossary (P1, issue #1)
-    ├── Phase 1: foundation (architecture doc, FastAPI, secrets, SQLite, admin auth)
-    ├── Phase 2: collectors (GPW XLS, RSS pipeline, myfund REST sync, NBP)
-    ├── Phase 3: AI intelligence (token-tiered pipeline, company analysis,
-    │   daily briefing → Discord webhook)
-    ├── Phase 4: web surfaces (sanitized landing + admin config UI)
-    ├── Phase 5: ops (Passenger packaging, CI/deploy, monitoring)
-    └── Deferred: dashboard, Discord bot/community, prediction ledger, RAG,
-        bonds macro layer (Q25 low priority), OKI live (2027)
+│   ├── ✅ Q17 Same principle for MarketMind (marketmind.tomaszbyczek.pl;
+│   │   TLS/subdomain user action #48 — prerequisite for live Discord
+│   │   interactions endpoint).
+│   ├── ✅ Q20 Repo: GitHub Byku98/MarketMind, solo (user + agent)
+│   └── ⏸ Q21 CI: port NetVisor pipeline to GitHub Actions — deferred
+└── Build order → detailed plan with exit criteria in `docs/tech/roadmap.md`
+    ├── Phase 0: workspace/research — done except glossary (#1)
+    ├── Phase 1: foundation — DONE 2026-11-30 (admin auth 1.7 retired by
+    │   ADR 0008; secrets service retained for per-subscriber myfund creds)
+    ├── Phase 2: collectors (#50, sub-issues #10–#16)
+    ├── Phase 3: AI intelligence (#17, sub-issues #28–#36)
+    ├── Phase 4: web surfaces — public sanitized showcase only (#18, #37,
+    │   #39, #40, #21; #38 admin UI closed)
+    ├── Phase 5: ops (#19, sub-issues #41–#44; #48 user-side)
+    ├── Phase 6: Discord multi-tenant interface (#57, sub-issues #58–#67)
+    └── Deferred backlog (#20 + #68–#71): dashboard, Discord community
+        extras, prediction ledger, RAG, bonds macro layer, OKI live (2027),
+        billing/quota enforcement, crypto sourcing, fetch optimization
 ```
 
-## Workflow decision (2026-12-15)
+## Workflow decisions
 
-MarketMind follows NetVisor's issue-first delivery workflow: a labeled GitHub
-issue and project item own each task; the TODO file is an issue index. Work
-starts on a pushed, categorized short-lived branch after its project status
-moves to In Progress. Changes reach `main` by reviewed squash-merge, and the
-local branch is deleted. A semver tag on `main` remains the release trigger;
-production/demo-facing tags and pushes require the user's approval. The
-MarketMind hosting target remains SEOHost Passenger with FTP(S) upload and a
-manual DirectAdmin restart.
+- **Workflow decision (2026-12-15):** issue-first NetVisor delivery workflow:
+  labeled GitHub issue + project item; pushed short-lived branch; reviewed
+  squash-merge to `main`; local branch deleted; semver tag = release trigger
+  with approval required for production/demo-facing tags/pushes; SEOHost
+  Passenger FTP(S) upload + manual DirectAdmin restart.
+- **Pivot (2026-12-23):** grilling closed for multi-tenant Discord pivot;
+  ADRs 0007 (amends 0003) and 0008 (supersedes 0004); roadmap Phase 4
+  re-scoped, Phase 6 added; shared group channels design deferred to a later
+  discussion (#66).
 
 ## Open questions (current frontier)
 
-**Tree closed 2026-11-29 — all decision branches settled.** Remaining items
-are deferrals and user actions, not open decisions:
+All grilling branches closed for the pivot. Remaining items are verification
+debts and user actions, not open product decisions:
 
 - ⏸ **Q21** — CI pipeline port to GitHub Actions: deferred ("we'll see as we go")
-- ✅ **User actions cleared 2026-11-30** — myfund account + REST API key,
-  Discord server + `daily-briefing` webhook (verified live), MCP connected
-  in OpenCode. Rotation of chat-exposed secrets planned at cutover 4.5.
-- 👤 **New user action** — subscribe to ONE shortlist public portfolio in
-  myfund → only sanctioned path to holdings-level shortlist verification.
+- ✅ **User actions cleared 2026-11-30** (myfund API key, Discord webhook/MCP
+  connected); rotation re-scoped at 4.5 (#21) to env hygiene.
+- 👤 **User actions pending** (#24 umbrella): #45 revoke broad classic PAT,
+  #46 subscribe to one shortlist public portfolio (also gates #investors data
+  path #64), #47 local folder rename, #48 TLS + subdomain (prerequisite for
+  Discord interactions endpoint).
+- 🔍 **Verification debts:** myfund OAuth public HTTPS redirect for
+  per-subscriber linking; myfund public portfolio holdings path (#46 untested);
+  Discord server/bot setup (owner side).
 
-## Vision-doc revisions owed (once questions close)
+## Vision-doc revisions owed
 
-The ChatGPT doc assumes VPS + Docker Compose + separate worker + Postgres/Supabase
-+ GitHub Actions SSH. Reality: SEOHost shared hosting, single Passenger app,
-in-process scheduler, SQLite, FTP-only CI deploy. Rewrite doc sections 2, 5 (DB),
-7 (deployment), 10 (roadmap). NEW: doc assumes web dashboard as core channel —
-replace with Discord-first delivery + sanitized public landing.
+The ChatGPT doc assumes VPS + Docker Compose + separate worker + Postgres/
+Supabase + GitHub Actions SSH + web dashboard as core channel. Reality:
+SEOHost shared hosting, single Passenger app, in-process scheduler, SQLite,
+FTP-only CI deploy, Discord-interactive multi-tenant interface with no admin
+panel, and a sanitized public showcase. Rewrite doc sections 2, 5, 7, 10 (#25).
 
 ## Research sources
 
@@ -171,3 +181,8 @@ replace with Discord-first delivery + sanitized public landing.
 - OKI: gov.pl/web/finanse/osobiste-konta-inwestycyjne; analizy.pl explainer
 - stooq status: api-evangelist/stooq; live PoW challenge verified 2026-11-27
 - Community bond data: github.com/0xbartix/portfel-dane
+- Discord interactions: HTTP interaction endpoint + signature verification;
+  slash commands / modals / message components (checked 2026-12-23)
+- Shared-hosting constraint: LiteSpeed WebSocket proxying exists, but
+  Passenger/LiteSpeed shared processes idle out — persistent Gateway socket
+  not reliable; slash-command HTTP interactions preferred (checked 2026-12-23)

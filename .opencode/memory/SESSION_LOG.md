@@ -10,6 +10,53 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-23 — Multi-tenant Discord pivot: grilling closed + plan-sync
+
+**Done:** Grilled and settled the multi-tenant Discord pivot, then shipped the
+plan-sync on PR #72 (`docs/multi-tenant-discord-pivot`, docs-only, review-gate
+exempt). Decisions: invite-only subscribers with owner = subscriber #1 +
+owner role, multi-tenant schema from day 1; Discord-only interaction via
+slash commands/modals/buttons over HTTP interactions endpoint (deferred 3s
+ack; no Gateway socket); fixed bot-provisioned private channel set
+(`#assistant`, `#purchased`, `#stocks`, `#etfs`, `#bonds`, `#crypto`
+placeholder, `#investors`, `#daily`; global `#howto`, `#requests`; `#watched`
+dropped); config agent = triage gate -> proposed diff -> author-only approval
+(15-min expiry) -> audit; two-tier source states (approved on-demand vs
+default-checked) with shared fetch/cache per URL hash + per-subscriber
+filtered views; relevance includes country/global macro news; manual
+`/purchase` ledger (wrappers IKE/IKZE/OKI, default taxable regular) until
+myfund linked, then obsolete; per-user myfund OAuth primary + modal API-key
+fallback encrypted per subscriber; multiple wallets aggregated into
+`#purchased`/`#daily`; `#investors` tracks public portfolio snapshot diffs
+(gated on #46); no admin panel/login (server env/config file only, ADR 0008
+supersedes 0004; ADR 0007 amends 0003); public web = sanitized showcase only;
+per-subscriber PL/EN feed language, commands English. Docs updated:
+design-tree, roadmap (Phase 4 showcase-only, 4.2 removed, 4.5 re-scoped env
+hygiene, Phase 6 added, deferred updated), architecture, AGENTS.md, README,
+TODO.md, reviewer wording. GitHub: milestone 8 "Phase 6 - Discord multi-tenant
+interface" created (due 2027-04-30); umbrella #57 + sub-issues #58-#67;
+deferred backlog #68-#71 under #20; milestones 5/7 descriptions and issues
+#17/#18/#20/#21/#36/#37/#50 updated; #38 closed not planned.
+
+**Gotchas:** Chat-like free-text via Gateway websocket/polling abandoned for
+slash-command HTTP interactions on shared hosting. Admin panel removed
+entirely - config is server env only. Project board (Projects V2) still needs
+a classic PAT: #57-#71 not added to board/statuses not set (#45 pending, #54
+Done touch-up still pending). `gh issue create --milestone` needs the title,
+not number; `gh api -F` links sub-issues by database id. Keep gh issue titles
+ASCII (Windows argv mangling).
+
+**Branch state:** `docs/multi-tenant-discord-pivot` pushed; PR #72 pending
+squash-merge at entry time (merged after commit - see GitHub); local branch
+deleted after merge; remote branch kept.
+
+**Next:** Restore board ops with a classic PAT (#45) - add #57-#71 to board
+and set statuses (#54 touch-up too). Then start implementation: Phase 2 #15
+scheduler or Phase 6.1 #58 multi-tenant schema; prerequisite user action #48
+TLS + subdomain before live Discord interactions endpoint; Discord bot/app
+setup on user's PC. Verify myfund OAuth public redirect before 6.6 (#63) and
+public portfolio path #46 before 6.7 (#64).
+
 ## 2026-12-15 — Issue tree close-out: milestones verified, title pass completed
 
 **Done:** Close-out of the sub-issue expansion and board restructure (details
