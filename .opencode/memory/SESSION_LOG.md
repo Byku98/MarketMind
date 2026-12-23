@@ -10,6 +10,49 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-23 — First release v0.1.0: server setup done, FTP deploy failed (paused)
+
+**Done:** Server setup advanced with user: created/corrected subdomain
+`marketmind.tomaszbyczek.pl` (earlier typo `merketmind...` removed; DNSSEC-free
+A record `188.210.222.19` now authoritative; local resolver cache lagging),
+TLS works; DirectAdmin Python 3.13.18 app started at
+`/home/srv94329/domains/marketmind.tomaszbyczek.pl/backend` (URL
+`marketmind.tomaszbyczek.pl/backend`), `.env` present with keys `APP_ENV`,
+`APP_DB_PATH`, `APP_ADMIN_PASSWORD`, `SECRET_MASTER_KEY`; new FTP account
+`marketmindftp@tomaszbyczek.pl` shown in DirectAdmin rooted at
+`/home/srv94329/domains/marketmind.tomaszbyczek.pl/`. Repo secrets
+`FTP_HOST=h65.seohost.pl`, `FTP_USER`, `FTP_PASS` added by user. User
+approved production tag; pushed **`v0.1.0`** on `main @ 8b8d08d` (release
+pipeline run 51333384224): gates passed, package + GitHub Release created -
+but **deploy job failed** at FTP step (`ECONNRESET` on data socket right
+after `CWD /` -> `MKD backend` succeeded, i.e. the action saw a fresh
+`backend` instead of the existing app dir); smoke skipped. No code changes
+on `main`; session paused here.
+
+**Gotchas:** FTP action log shows it tried to create `/backend` although
+`marketmindftp@tomaszbyczek.pl` home already has `backend` - likely the
+`FTP_USER` secret is not that account (old NetVisor credentials?) or the
+FTP action's root is `public_html`; `public_html/backend/` exists (contents
+not yet inspected). Pending diagnostic commands given to user:
+`ls -la ~/domains/marketmind.tomaszbyczek.pl/public_html/backend/` and
+`find ~ -maxdepth 7 \( -name build_info.json -o -name .ftp-deploy-sync-state.json \) -ls`.
+Also `ls -la backend/` shows `stderr.log` (184 KB), `__pycache__`, placeholder
+`passenger_wsgi.py` (488 B) still in place - our app tree has NOT landed.
+Potential stray `public_html/backend` to remove after locating files. DirectAdmin
+subdomain list also still had typo DNS record resolving on old NS cache.
+
+**Branch state:** `main @ 8b8d08d`, clean, synced; tag `v0.1.0` exists on
+origin (deploy failed). No open work branch.
+
+**Next:** On return - identify actual FTP landing path/user (check which
+`FTP_USER` secret was set, inspect `public_html/backend/`, `find` for
+`build_info.json` / `.ftp-deploy-sync-state.json`); fix FTP root or
+`FTP_SERVER_DIR`; re-run failed deploy job (or re-trigger pipeline) after
+removing stray folder if any; then activate app venv, `pip install -r
+requirements.txt`, restart in DirectAdmin, check `/health` returns
+`version: v0.1.0`. Then continue Phase 2 collectors / #41 closure. Project
+board ops/statuses still pending classic PAT (#45).
+
 ## 2026-12-23 — Deploy scaffold: Passenger packaging + tag-driven FTP release (#73)
 
 **Done:** Phase 5.1 (#41) scaffold merged on `main` as `e3ce613` (PR #73,
