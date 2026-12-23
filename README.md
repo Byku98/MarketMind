@@ -36,3 +36,9 @@ python -m venv .venv
 
 Configuration lives in a gitignored `.env` on the server (`SECRET_MASTER_KEY`,
 LLM/source keys, Discord bot token; see `docs/tech/architecture.md`).
+
+## Deploy
+
+Tag-driven FTP deploy to SEOHost Passenger (`v*` tag on `main`): see
+[`docs/tech/deploy.md`](docs/tech/deploy.md) for server setup, repo secrets,
+release flow and rollback.

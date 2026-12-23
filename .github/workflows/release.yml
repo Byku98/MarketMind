@@ -29,11 +29,40 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python 3.13 (matches prod Passenger runtime)
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+
+      - name: Verify tag commit is on main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points to commit $GITHUB_SHA, which is not on main"
+            exit 1
+          fi
+
+      - name: Verify requirements.txt matches pyproject dependencies
+        run: |
+          python - <<'PY'
+          import tomllib
+          from pathlib import Path
+          deps = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+          req = [
+              line.strip()
+              for line in Path("requirements.txt").read_text(encoding="utf-8").splitlines()
+              if line.strip() and not line.strip().startswith("#")
+          ]
+          if sorted(deps) != sorted(req):
+              raise SystemExit(
+                  "requirements.txt is out of sync with pyproject.toml dependencies\n"
+                  f"pyproject={deps}\nrequirements={req}"
+              )
+          print("requirements.txt matches pyproject dependencies")
+          PY
 
       - name: Install project with dev extras
         run: pip install -e ".[dev]"
@@ -55,9 +84,10 @@ jobs:
 
       - name: Package app tree
         run: |
+          printf '{"version":"%s","commit":"%s"}\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" > build_info.json
           tar -czf marketmind-backend-package.tar.gz \
             --exclude='__pycache__' --exclude='*.pyc' \
-            app passenger_wsgi.py requirements.txt pyproject.toml .env.example
+            app passenger_wsgi.py requirements.txt pyproject.toml .env.example build_info.json
 
       - name: Upload backend package artifact
         uses: actions/upload-artifact@v4
@@ -117,7 +147,7 @@ jobs:
       # the action never deletes server-side files. data/, logs/, .env, and
       # the Passenger virtualenv are not in the package and stay untouched.
       - name: Deploy backend to app dir
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
         with:
           server: ${{ secrets.FTP_HOST }}
           username: ${{ secrets.FTP_USER }}
@@ -145,17 +175,23 @@ jobs:
           HEALTH_URL: ${{ vars.HEALTH_URL || 'https://marketmind.tomaszbyczek.pl/backend/health' }}
         run: |
           set -uo pipefail
+          expected_version="${GITHUB_REF_NAME}"
           # Give the operator time to do the manual DirectAdmin restart.
           sleep 90
           for attempt in 1 2 3 4 5 6; do
             code=$(curl -sS -o /tmp/health_body -w '%{http_code}' "$HEALTH_URL" || true)
             if [ "$code" = "200" ]; then
-              echo "health OK on attempt $attempt:"
-              cat /tmp/health_body
-              exit 0
+              actual_version=$(python -c 'import json; print(json.load(open("/tmp/health_body", encoding="utf-8")).get("version", ""))' 2>/dev/null || true)
+              if [ "$actual_version" = "$expected_version" ]; then
+                echo "health OK on attempt $attempt: version=$actual_version"
+                cat /tmp/health_body
+                exit 0
+              fi
+              echo "attempt $attempt: HTTP 200 but running version '$actual_version' != '$expected_version' - old process still serving; restart the app in DirectAdmin"
+            else
+              echo "attempt $attempt: HTTP $code from $HEALTH_URL - waiting 60s (restart the app in DirectAdmin if not done yet)"
             fi
-            echo "attempt $attempt: HTTP $code from $HEALTH_URL - waiting 60s (restart the app in DirectAdmin if not done yet)"
             sleep 60
           done
-          echo "::error::Smoke failed: $HEALTH_URL did not return 200. Check DirectAdmin restart and server .env."
+          echo "::error::Smoke failed: $HEALTH_URL did not serve version $expected_version. Check DirectAdmin restart and server .env."
           exit 1

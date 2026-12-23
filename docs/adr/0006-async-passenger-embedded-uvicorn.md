@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted, 2026-11-30
+Accepted, 2026-11-30. Amended 2026-12-23: the local smoke is the WSGI-shim
+test (`tests/test_passenger_wsgi.py`) instead of gunicorn.
 
 ## Context
 

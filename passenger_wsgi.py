@@ -8,6 +8,9 @@ NetVisor precedent on SEOHost.
 Passenger / DirectAdmin config:
     Startup file:  passenger_wsgi.py
     Entry point:   application
+
+If Passenger delivers a mount prefix in PATH_INFO without SCRIPT_NAME, set
+MARKETMIND_BASE_PATH=/backend in the server .env.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from collections.abc import Callable, Iterable
 from http.client import HTTPConnection
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 APP_ROOT = Path(__file__).resolve().parent
 if str(APP_ROOT) not in sys.path:
@@ -54,6 +58,11 @@ def _pick_port() -> int:
         return int(sock.getsockname()[1])
 
 
+def _reset_server_state() -> None:
+    global _port, _server, _thread
+    _port, _server, _thread = None, None, None
+
+
 def _start_uvicorn() -> int:
     """Start uvicorn once per Passenger worker and return its local port."""
     global _port, _server, _thread
@@ -76,33 +85,48 @@ def _start_uvicorn() -> int:
         )
         server = Server(config)
         thread = threading.Thread(target=server.run, name="marketmind-uvicorn", daemon=True)
+        _port, _server, _thread = port, server, thread
         thread.start()
 
         deadline = time.monotonic() + _STARTUP_TIMEOUT_S
         while time.monotonic() < deadline:
             if not thread.is_alive():
+                _reset_server_state()
                 raise RuntimeError(
                     "MarketMind app failed to start (check server .env and application logs)"
                 )
             try:
                 with socket.create_connection((_HOST, port), timeout=0.25):
-                    _port, _server, _thread = port, server, thread
                     return port
             except OSError:
                 time.sleep(0.05)
 
+        server.should_exit = True
+        thread.join(timeout=2.0)
+        _reset_server_state()
         raise RuntimeError("MarketMind uvicorn did not start within 30 seconds")
 
 
 def _request_path(environ: dict[str, Any]) -> str:
     path = environ.get("PATH_INFO") or "/"
-    script_name = (environ.get("SCRIPT_NAME") or "").rstrip("/")
+    prefixes = [
+        value.rstrip("/")
+        for value in (
+            environ.get("SCRIPT_NAME") or "",
+            os.environ.get("MARKETMIND_BASE_PATH", ""),
+        )
+        if value and value.strip("/")
+    ]
     # Some Passenger setups leave the mount prefix in PATH_INFO; strip it so
     # the ASGI app sees its native routes (/health, /admin, /api, ...).
-    if script_name and (path == script_name or path.startswith(script_name + "/")):
-        path = path[len(script_name):] or "/"
+    for prefix in prefixes:
+        if path == prefix or path.startswith(prefix + "/"):
+            path = path[len(prefix):] or "/"
+            break
     if not path.startswith("/"):
         path = "/" + path
+    # PATH_INFO is percent-decoded per WSGI; re-encode before the HTTP request.
+    path = quote(path, safe="/:@!$&'()*+,;=~-._")
     query = environ.get("QUERY_STRING") or ""
     return f"{path}?{query}" if query else path
 
@@ -146,13 +170,26 @@ def application(
     try:
         port = _start_uvicorn()
     except Exception as exc:  # pragma: no cover - defensive boot path
+        print(f"MarketMind WSGI boot error: {exc}", file=sys.stderr)
         start_response(
             "503 Service Unavailable",
             [("Content-Type", "text/plain; charset=utf-8")],
         )
-        return [f"MarketMind unavailable: {exc}\n".encode()]
+        return [b"MarketMind unavailable (check server .env and logs)\n"]
 
     method = environ.get("REQUEST_METHOD", "GET").upper()
+    has_chunked_body = (
+        method in {"POST", "PUT", "PATCH", "DELETE"}
+        and not (environ.get("CONTENT_LENGTH") or "")
+        and bool(environ.get("HTTP_TRANSFER_ENCODING"))
+    )
+    if has_chunked_body:
+        start_response(
+            "411 Length Required",
+            [("Content-Type", "text/plain; charset=utf-8")],
+        )
+        return [b"Length Required\n"]
+
     body = _read_body(environ)
     headers = _request_headers(environ)
     headers.setdefault("Host", environ.get("HTTP_HOST") or f"{_HOST}:{port}")
@@ -165,12 +202,12 @@ def application(
         response_headers = [
             (name, value)
             for name, value in response.getheaders()
-            if name.lower() not in _HOP_BY_HOP and name.lower() != "content-length"
+            if name.lower() not in _HOP_BY_HOP
         ]
-        response_headers.append(("Content-Length", str(len(payload))))
         start_response(f"{response.status} {response.reason}", response_headers)
         return [payload]
-    except Exception:
+    except Exception as exc:
+        print(f"MarketMind WSGI proxy error: {exc!r}", file=sys.stderr)
         start_response(
             "502 Bad Gateway",
             [("Content-Type", "text/plain; charset=utf-8")],
