@@ -214,7 +214,9 @@ Goal: deployed on SEOHost, updated by tag, observable. Depends on Phase 1–4.
 
 - [ ] **5.1 Passenger packaging** — `passenger_wsgi.py` app entry, server-side
       `.env` (never in repo), Python 3.13 venv, LiteSpeed static asset
-      config; local Passenger-like smoke (gunicorn) to catch env drift.
+      config; local WSGI-shim smoke (`tests/test_passenger_wsgi.py`) to catch
+      env drift. Scaffold + tag-driven FTP workflow landed 2026-12-23 (#41,
+      `docs/tech/deploy.md`); remaining: one-time server setup, DNS/TLS (#48).
 - [ ] **5.2 CI/CD** (Q21 — detail deferred "as we go") — gates (ruff, pytest,
       tsc) → build → release artifact → FTP(S) upload-only deploy (never
       touch `data/`, `.env`, `logs/`) → smoke `/health`; credentials as

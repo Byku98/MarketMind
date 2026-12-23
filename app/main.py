@@ -7,8 +7,10 @@ required configuration is missing (one error, all keys listed).
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -19,6 +21,15 @@ from app.config.settings import Settings, load_settings
 from app.db.connection import Database
 from app.db.migrate import apply_migrations
 from app.secrets.service import SecretsService
+
+
+def build_version() -> str:
+    """Return the deployed release version from build_info.json (or 'dev')."""
+    info_path = Path(__file__).resolve().parent.parent / "build_info.json"
+    try:
+        return str(json.loads(info_path.read_text(encoding="utf-8"))["version"])
+    except (OSError, KeyError, ValueError):
+        return "dev"
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -58,6 +69,7 @@ def create_app(settings: Settings) -> FastAPI:
                 "db": "ok" if db_ok else "fail",
                 "secrets": "ok" if secrets_ok else "fail",
                 "env": settings.env,
+                "version": build_version(),
             },
         )
 

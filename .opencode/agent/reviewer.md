@@ -1,7 +1,7 @@
 ---
 description: Code reviewer for MarketMind — verifies claims (pytest/ruff), reviews diffs against the AGENTS.md invariants, finds regressions. Read-only.
 mode: subagent
-model: openrouter/z-ai/glm-5.3-flash
+model: opencode-go/deepseek-v4.1-flash
 permission:
   edit: deny
   bash: allow
