@@ -1,0 +1,161 @@
+# MarketMind release pipeline - triggered by pushing a semver tag (v0.1.0, ...).
+#
+# Job graph: gates -> build -> release -> deploy (FTP) -> smoke (/health)
+# Tag = release button. Deploy is upload-only: server data/, .env, logs/ and
+# the Passenger venv are never packaged and never deleted.
+#
+# Human step (NetVisor precedent): restart the MarketMind app in DirectAdmin
+# after the deploy job finishes. Passenger re-reads code/env only on restart.
+
+name: Release pipeline
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gates:
+    name: Gates (ruff + pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.13 (matches prod Passenger runtime)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install project with dev extras
+        run: pip install -e ".[dev]"
+
+      - name: Ruff check
+        run: ruff check app tests passenger_wsgi.py
+
+      - name: Pytest
+        run: pytest -q
+
+  build:
+    name: Package backend
+    needs: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Package app tree
+        run: |
+          tar -czf marketmind-backend-package.tar.gz \
+            --exclude='__pycache__' --exclude='*.pyc' \
+            app passenger_wsgi.py requirements.txt pyproject.toml .env.example
+
+      - name: Upload backend package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-package
+          path: marketmind-backend-package.tar.gz
+          retention-days: 90
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download backend package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-package
+          path: artifacts
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          asset="artifacts/marketmind-backend-package.tar.gz"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "$asset" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "MarketMind $tag" \
+              --generate-notes
+          fi
+
+  deploy:
+    name: Deploy to shared hosting (FTP)
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Download backend package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-package
+          path: artifacts
+
+      - name: Extract deploy tree
+        run: |
+          mkdir -p deploy/backend
+          tar -xzf artifacts/marketmind-backend-package.tar.gz -C deploy/backend
+
+      # Upload-only: dangerous-clean-slate stays disabled (default false), so
+      # the action never deletes server-side files. data/, logs/, .env, and
+      # the Passenger virtualenv are not in the package and stay untouched.
+      - name: Deploy backend to app dir
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_HOST }}
+          username: ${{ secrets.FTP_USER }}
+          password: ${{ secrets.FTP_PASS }}
+          protocol: ftp
+          security: loose
+          log-level: verbose
+          local-dir: deploy/backend/
+          server-dir: ${{ vars.FTP_SERVER_DIR || '/backend/' }}
+
+      - name: Signal manual restart
+        run: |
+          echo "::notice::Deploy done - RESTART the MarketMind app in DirectAdmin (manual step)"
+          echo "## Next step (manual)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Restart the MarketMind app in DirectAdmin so Passenger re-reads code and env." >> "$GITHUB_STEP_SUMMARY"
+
+  smoke:
+    name: Smoke test (/health)
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Probe production /health
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL || 'https://marketmind.tomaszbyczek.pl/backend/health' }}
+        run: |
+          set -uo pipefail
+          # Give the operator time to do the manual DirectAdmin restart.
+          sleep 90
+          for attempt in 1 2 3 4 5 6; do
+            code=$(curl -sS -o /tmp/health_body -w '%{http_code}' "$HEALTH_URL" || true)
+            if [ "$code" = "200" ]; then
+              echo "health OK on attempt $attempt:"
+              cat /tmp/health_body
+              exit 0
+            fi
+            echo "attempt $attempt: HTTP $code from $HEALTH_URL - waiting 60s (restart the app in DirectAdmin if not done yet)"
+            sleep 60
+          done
+          echo "::error::Smoke failed: $HEALTH_URL did not return 200. Check DirectAdmin restart and server .env."
+          exit 1
