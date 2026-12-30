@@ -1,7 +1,7 @@
 # MarketMind — Symbol Registry Design (Phase 2.0, #10)
 
-Status: draft for owner agreement (2026-12-30). Exit condition of #10:
-schema + mapping approach agreed; implementation follows in migration `0002`.
+Status: **agreed 2026-12-30** (Phase 2.0, #10). Implementation follows in
+migration `0002` + registry/mapping loader.
 
 ## 1. Goals
 
@@ -168,12 +168,13 @@ CREATE INDEX idx_symbol_constituents_active
 Migration must stay Postgres-migratable: ISO-8601 UTC TEXT timestamps,
 INTEGER PKs, no SQLite-only types, no strict-FK breakage.
 
-## 7. Open items to agree
+## 7. Settled decisions (2026-12-30)
 
-1. Canonical exchange codes `GPW` / `US` (vs MIC codes like `XWAR`) — proposal
-   is the short codes, with source-specific venue in `source_exchange`.
+1. Canonical exchange codes are the short namespaces `GPW` / `US` — **not**
+   MIC codes (`XWAR`/`XNYS`/`XNAS`); any venue precision lives in
+   `symbol_mappings.source_exchange` if ever needed.
 2. Symbol additions (`asset_class`, `currency`, `isin`, `updated_at`) and the
-   two new tables as above.
+   two new tables `symbol_mappings` + `symbol_constituents` as above.
 3. `tracked_symbols` stays in Phase 6.1/#58, referencing `symbols(id)`.
 4. Seed catalog source: initial WIG20/WIG80/GPW ETFs/US large caps seeded as
    versioned repo data, refined by #11 parser output; owner edits via config
