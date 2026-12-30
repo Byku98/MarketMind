@@ -3,7 +3,10 @@ retry with exponential backoff, persistent failure isolation, trigger jitter."""
 
 from __future__ import annotations
 
+import datetime
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -161,36 +164,129 @@ def test_trigger_builds_cron_with_jitter_and_rejects_unknown_trigger():
         build_trigger(JobSpec(name="x", func=lambda _c: None, trigger="weird"))
 
 
-def test_scheduler_service_registers_jobs_and_survives_a_failing_run(tmp_path):
+def test_counts_are_serialized_with_str_fallback_and_not_retried(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        calls = {"n": 0}
+        delays: list[float] = []
+
+        def dated(_):
+            calls["n"] += 1
+            return {"date": datetime.date(2026, 12, 30), "count": 1}
+
+        run_id = run_job(
+            conn,
+            "dated_job",
+            dated,
+            max_retries=2,
+            base_backoff_seconds=1.0,
+            sleep=delays.append,
+        )
+
+        row = conn.execute("SELECT * FROM job_runs WHERE id = ?", (run_id,)).fetchone()
+        assert row["status"] == "ok"
+        assert calls["n"] == 1
+        assert delays == []
+        assert json.loads(row["counts_json"]) == {"count": 1, "date": "2026-12-30"}
+    finally:
+        conn.close()
+
+
+def test_invalid_job_result_fails_without_retrying(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        calls = {"n": 0}
+        delays: list[float] = []
+
+        def bad(_):
+            calls["n"] += 1
+            return object()
+
+        run_id = run_job(
+            conn,
+            "bad_result",
+            bad,
+            max_retries=2,
+            base_backoff_seconds=1.0,
+            sleep=delays.append,
+        )
+
+        row = conn.execute("SELECT * FROM job_runs WHERE id = ?", (run_id,)).fetchone()
+        assert row["status"] == "failed"
+        assert calls["n"] == 1
+        assert delays == []
+        assert "unsupported job return type" in row["error"]
+    finally:
+        conn.close()
+
+
+def test_error_text_redacts_credentials(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        def broken(_):
+            raise RuntimeError("GET https://host/x/api?apiKey=SECRET123&ok=1 failed")
+
+        run_id = run_job(conn, "secret_job", broken, max_retries=0, sleep=lambda _: None)
+
+        error = conn.execute(
+            "SELECT error FROM job_runs WHERE id = ?", (run_id,)
+        ).fetchone()["error"]
+        assert "SECRET123" not in error
+        assert "apiKey=***" in error
+    finally:
+        conn.close()
+
+
+def test_scheduler_service_fires_registered_jobs_and_survives_failure(tmp_path):
     db = Database(tmp_path / "svc.db")
     apply_migrations(db.connection())
+    fired = threading.Event()
+
+    def failing(_c):
+        return (_ for _ in ()).throw(RuntimeError("nope"))
+
+    def healthy(_c):
+        fired.set()
+        return {"ok": 1}
+
     jobs = {
         "failing": JobSpec(
             name="failing",
-            func=lambda _c: (_ for _ in ()).throw(RuntimeError("nope")),
+            func=failing,
             trigger="interval",
-            trigger_kwargs={"days": 1},
-            jitter_seconds=5,
+            trigger_kwargs={"seconds": 1},
             max_retries=0,
         ),
         "healthy": JobSpec(
             name="healthy",
-            func=lambda _c: {"ok": 1},
+            func=healthy,
             trigger="interval",
-            trigger_kwargs={"days": 1},
+            trigger_kwargs={"seconds": 1},
         ),
     }
     service = SchedulerService(db, jobs)
     service.start()
     try:
         assert service.scheduled_job_ids() == ["failing", "healthy"]
-        service._run(jobs["failing"])  # direct dispatch simulates a fire
-        service._run(jobs["healthy"])
-        rows = recent_job_runs(db.connection())
-        assert [(r["job"], r["status"]) for r in rows] == [
-            ("healthy", "ok"),
-            ("failing", "failed"),
-        ]
+        assert fired.wait(timeout=5)
+        deadline = time.monotonic() + 5
+        rows = []
+        while time.monotonic() < deadline:
+            rows = recent_job_runs(db.connection(), limit=20)
+            done = [
+                r for r in rows if r["status"] in {"ok", "partial", "failed"}
+            ]
+            if {r["job"] for r in done} >= {"failing", "healthy"}:
+                break
+            time.sleep(0.05)
+        by_job = {
+            r["job"]: r["status"]
+            for r in rows
+            if r["status"] in {"ok", "partial", "failed"}
+        }
+        assert by_job["healthy"] == "ok"
+        assert by_job["failing"] == "failed"
     finally:
         service.stop()
+        service.stop()  # idempotent
         db.close()

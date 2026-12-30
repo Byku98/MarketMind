@@ -43,9 +43,9 @@ def create_app(settings: Settings) -> FastAPI:
         app.state.secrets = SecretsService(db, settings.master_key)
         app.state.admin_auth = AdminAuth(settings.admin_password)
         scheduler = SchedulerService(db, JOB_REGISTRY)
-        scheduler.start()
         app.state.scheduler = scheduler
         try:
+            scheduler.start()
             yield
         finally:
             scheduler.stop()

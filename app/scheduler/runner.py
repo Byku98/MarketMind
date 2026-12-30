@@ -3,12 +3,15 @@
 Every execution appends one ``job_runs`` row: insert ``running`` up front,
 then finalize as ``ok`` / ``partial`` / ``failed`` with counts, error and
 finished_at. A failing job never raises into the scheduler: exceptions are
-caught, retried with exponential backoff, and recorded.
+caught, retried with exponential backoff, and recorded. Only the job function
+itself is retried — bookkeeping/serialization errors never re-run a job whose
+side effects may already have landed.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 from collections.abc import Callable
@@ -17,6 +20,18 @@ from datetime import UTC, datetime
 from typing import Any
 
 _FINAL_STATUSES = frozenset({"ok", "partial"})
+_SECRET_QUERY_RE = re.compile(
+    r"(?i)\b(api[_-]?key|apikey|token|secret|password|signature|sig)=([^&\s'\"<>]+)"
+)
+
+
+def _utcnow() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def redact_error_text(text: str) -> str:
+    """Scrub credential-looking query params before persisting error text."""
+    return _SECRET_QUERY_RE.sub(lambda m: f"{m.group(1)}=***", text)
 
 
 @dataclass(frozen=True)
@@ -25,10 +40,6 @@ class JobOutcome:
 
     counts: dict[str, Any] = field(default_factory=dict)
     status: str = "ok"
-
-
-def _utcnow() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _normalize_outcome(result: Any) -> tuple[str, dict[str, Any]]:
@@ -51,11 +62,14 @@ def run_job(
     max_retries: int = 2,
     base_backoff_seconds: float = 1.0,
     sleep: Callable[[float], None] = time.sleep,
+    redact_error: Callable[[str], str] = redact_error_text,
 ) -> int:
     """Run one job, log it in ``job_runs``, and return the run row id.
 
-    Retries ``max_retries`` times with exponential backoff
-    (``base * 2**(attempt-1)``). A final failure is recorded, not raised.
+    Retries only the job function, ``max_retries`` times with exponential
+    backoff (``base * 2**(attempt-1)``). A final failure is recorded, not
+    raised. Counts are serialized with ``default=str`` (dates/Decimals/Paths
+    are safe); serialization happens before the job's writes are committed.
     """
     if max_retries < 0:
         raise ValueError("max_retries must be >= 0")
@@ -79,8 +93,24 @@ def run_job(
         attempts = attempt
         try:
             result = func(conn)
+        except Exception as exc:  # noqa: BLE001 - failure isolation by design
+            conn.rollback()
+            last_error = redact_error(f"{type(exc).__name__}: {exc}")
+            if attempt <= max_retries:
+                sleep(base_backoff_seconds * (2 ** (attempt - 1)))
+                continue
+            break
+
+        # Job function completed: never retry it past this point.
+        try:
             status, counts = _normalize_outcome(result)
-            counts_json = json.dumps(counts, sort_keys=True)
+            counts_json = json.dumps(counts, sort_keys=True, default=str)
+        except Exception as exc:  # noqa: BLE001 - invalid result is a job failure
+            conn.rollback()
+            last_error = redact_error(f"{type(exc).__name__}: {exc}")
+            break
+
+        try:
             conn.commit()
             conn.execute(
                 """
@@ -91,12 +121,11 @@ def run_job(
                 (_utcnow(), status, counts_json, run_id),
             )
             conn.commit()
-            return run_id
-        except Exception as exc:  # noqa: BLE001 - failure isolation by design
+        except Exception as exc:  # noqa: BLE001 - bookkeeping failure, no job retry
             conn.rollback()
-            last_error = f"{type(exc).__name__}: {exc}"
-            if attempt <= max_retries:
-                sleep(base_backoff_seconds * (2 ** (attempt - 1)))
+            last_error = redact_error(f"{type(exc).__name__}: {exc}")
+            break
+        return run_id
 
     error = f"{attempts} attempt(s); last error: {last_error}"[:2000]
     conn.execute(
@@ -118,13 +147,14 @@ def recent_job_runs(
     limit: int = 20,
 ) -> list[dict[str, Any]]:
     """Return newest-first run rows for owner inspection (/status later)."""
+    bounded = max(1, min(limit, 100))
     if job is None:
         rows = conn.execute(
-            "SELECT * FROM job_runs ORDER BY id DESC LIMIT ?", (limit,)
+            "SELECT * FROM job_runs ORDER BY id DESC LIMIT ?", (bounded,)
         ).fetchall()
     else:
         rows = conn.execute(
             "SELECT * FROM job_runs WHERE job = ? ORDER BY id DESC LIMIT ?",
-            (job, limit),
+            (job, bounded),
         ).fetchall()
     return [dict(row) for row in rows]

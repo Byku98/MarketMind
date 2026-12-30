@@ -44,7 +44,13 @@ class SchedulerService:
 
     def stop(self) -> None:
         if self._scheduler.running:
-            self._scheduler.shutdown(wait=False)
+            self._scheduler.shutdown(wait=True)
+
+    def run_now(self, job_id: str) -> None:
+        """Execute a registered job immediately (manual trigger / tests)."""
+        if job_id not in self._registry:
+            raise KeyError(f"unknown job: {job_id}")
+        self._run(self._registry[job_id])
 
     def scheduled_job_ids(self) -> list[str]:
         return sorted(job.id for job in self._scheduler.get_jobs())
