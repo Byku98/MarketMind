@@ -90,12 +90,13 @@ env keys produce one boot error listing all of them.
 
 Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
 
-- [ ] **2.0 Symbol registry design** — dynamic tracked set: WIG20/WIG80
+- [x] **2.0 Symbol registry design** — dynamic tracked set: WIG20/WIG80
       constituents, GPW ETFs (incl. kalendarium-driven composition changes),
       US large caps; per-source symbol mapping (GPW ticker ≠ Yahoo symbol);
       per-subscriber tracked symbols configured via Discord slash commands
       (Phase 6.2/6.5) over an owner-curated catalog; feeds 🔍 per-ticker Yahoo
-      URL generation.
+      URL generation. Design agreed + schema/loader landed 2026-12-30 (#10,
+      #79; `docs/tech/symbol-registry.md`); seed expands from #11 output.
 - [ ] **2.1 GPW archive collector** — daily XLS downloads (akcje, indeksy,
       ETF, obligacje) after market close (~17:30 CET); parse (openpyxl) →
       `prices`; raw XLS archived under `data/gpw/` for re-parse; handle

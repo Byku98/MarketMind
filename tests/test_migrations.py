@@ -3,6 +3,8 @@ checksum gate."""
 
 from __future__ import annotations
 
+from importlib import resources
+
 import pytest
 
 from app.db.connection import connect
@@ -11,19 +13,52 @@ from app.db.migrate import apply_migrations
 EXPECTED_TABLES = {
     "sources", "articles", "symbols", "portfolios", "holdings", "prices",
     "fx_rates", "briefings", "llm_calls", "job_runs", "secrets", "settings",
+    "symbol_mappings", "symbol_constituents",
 }
 
 
 def test_fresh_apply_clean_then_idempotent(tmp_path):
     conn = connect(tmp_path / "m.db")
     try:
-        assert apply_migrations(conn) == [1]  # fresh: applies 0001
+        assert apply_migrations(conn) == [1, 2]  # fresh: applies 0001 + 0002
         assert apply_migrations(conn) == []  # upgrade path: nothing new
         tables = {
             r["name"]
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
         assert EXPECTED_TABLES <= tables
+    finally:
+        conn.close()
+
+
+def test_upgrade_from_0001_adds_registry_schema(tmp_path):
+    mig_dir = tmp_path / "migrations"
+    mig_dir.mkdir()
+    package = resources.files("app.db.migrations")
+    files = {
+        m.name: m.read_text(encoding="utf-8")
+        for m in package.iterdir()
+        if m.name.endswith(".sql")
+    }
+    (mig_dir / "0001_init.sql").write_text(files["0001_init.sql"], encoding="utf-8")
+    conn = connect(tmp_path / "up.db")
+    try:
+        assert apply_migrations(conn, mig_dir) == [1]
+        conn.execute(
+            "INSERT INTO symbols (ticker, exchange, name, active) VALUES ('PKO', 'GPW', 'PKO', 1)"
+        )
+        conn.commit()
+        (mig_dir / "0002_symbol_registry.sql").write_text(
+            files["0002_symbol_registry.sql"], encoding="utf-8"
+        )
+        assert apply_migrations(conn, mig_dir) == [2]
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(symbols)")}
+        assert {"asset_class", "currency", "isin", "updated_at"} <= columns
+        row = conn.execute(
+            "SELECT asset_class, updated_at FROM symbols WHERE ticker = 'PKO'"
+        ).fetchone()
+        assert row["asset_class"] == "stock"
+        assert row["updated_at"] == "2026-12-30T00:00:00+00:00"
     finally:
         conn.close()
 
