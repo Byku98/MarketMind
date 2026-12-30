@@ -1,8 +1,10 @@
 # Deploying MarketMind to SEOHost.pl (shared hosting, Passenger)
 
-Status: scaffold ready (Phase 5.1, #41); live server setup pending (see below).
-Follows the NetVisor precedent on the same host; the MarketMind subdomain/app
-itself still needs the one-time setup and DNS/TLS (#48).
+Status: **live** — server setup done, `v0.1.0` deployed 2026-12-30 and
+`/health` green (Phase 5.1/#41 and 5.5/#48). Remaining Phase 5: CI/CD exit
+(#42), rollback drill (#43), monitoring (#44).
+Follows the NetVisor precedent on the same host; `marketmind.tomaszbyczek.pl`
+is live with TLS in DirectAdmin.
 
 ## Layout
 
@@ -100,7 +102,25 @@ Download the last-known-good tag's asset, extract and upload it over FTP to
 
 - Current Phase 1 app still exposes admin routes until the ADR 0008 cleanup
   task removes them; do not link them publicly.
-- `marketmind.tomaszbyczek.pl` DNS is not set up yet as of 2026-12-23.
+- Server setup verified 2026-12-30: FTP account `marketmindftp@tomaszbyczek.pl`
+  (home = domain root, `FTP_HOST=h65.seohost.pl`), app at
+  `/home/srv94329/domains/marketmind.tomaszbyczek.pl/backend` (Python 3.13
+  Passenger). Keep `FTP_SERVER_DIR` unset — the default `/backend/` is right;
+  a future frontend gets its own deploy step to `/public_html/`.
+- The DirectAdmin "install requirements" button was unavailable for this app
+  (NetVisor's worked); install from the terminal in the app venv:
+  `source /home/srv94329/virtualenv/domains/marketmind.tomaszbyczek.pl/backend/3.13/bin/activate`
+  then `pip install -r ~/domains/marketmind.tomaszbyczek.pl/backend/requirements.txt`.
+- `backend/.env` must exist on the server before the first boot — the app
+  refuses to start without `SECRET_MASTER_KEY` and `APP_ADMIN_PASSWORD`. If
+  it is missing, recreate it from `.env.example` (never upload it).
+- `public_html/backend/.htaccess` is the DirectAdmin-generated Passenger mount
+  for `/backend` — keep it; it is not a deploy artifact.
+- Repo config: keep `HEALTH_URL` as a repository **variable** (`vars.HEALTH_URL`)
+  or rely on the default; a secret of that name is ignored by the workflow.
+- DirectAdmin placeholder `passenger_wsgi.py` recursion errors in `stderr.log`
+  are stale once the deployed code lands; the real boot error is printed as
+  `MarketMind WSGI boot error: ...` by the shim.
 - Server-side `.env` is the dependable env channel on this host (DirectAdmin
   panel env vars do not reliably reach the Passenger process — NetVisor
   finding).

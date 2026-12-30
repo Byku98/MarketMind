@@ -22,7 +22,9 @@ ETFs and bonds instead of 8 hours of web reading.
 - Design: closed (`docs/planning/design-tree.md`) — multi-tenant Discord
   pivot 2026-12-23 (`docs/adr/0007`, `0008`); plan in `docs/tech/roadmap.md`
 - **Phase 1 complete** — FastAPI skeleton, encrypted secrets, DB +
-  migrations, `/health` (admin auth retired by ADR 0008)
+  migrations, `/health` (admin auth removed in Phase 6)
+- **Live:** `v0.1.0` at https://marketmind.tomaszbyczek.pl/backend/health
+  (SEOHost/Passenger, tag-driven FTP deploy)
 - Next: Phase 2 collectors + Phase 6 Discord multi-tenant interface
 
 ## Development
