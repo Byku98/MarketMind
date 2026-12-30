@@ -10,6 +10,49 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-30 — GPW archive XLS collector implemented (#11)
+
+**Done:** Phase 2.1 (#11) implemented on `feat/gpw-archive-collector`
+(`778961e`, single commit, pushed, **not merged** — issue #11 still OPEN):
+- `app/collectors/gpw_xls.py` — daily GPW archive downloader/parser
+  (stocks, indices, ETF, bonds): xlrd for legacy BIFF8 `.xls`; raw files
+  archived under `data/gpw/<date>/` with sha256 manifest (re-parse +
+  skip re-download); HTML no-data response recorded as `no_data`, not a
+  failure; plain non-browser UA required.
+- `app/symbols/gpw_archive_seed.json` + `app/symbols/seed.py` — 571-symbol
+  verified seed catalog from the 2026-12-29 GPW archive snapshot.
+- `app/scheduler/jobs.py` — new `default_jobs()` registry (moved out of
+  `registry.py`, wired in `app/main.py`): `gpw_xls_daily` cron 18:15
+  Europe/Warsaw Mon–Fri, 900s jitter, 3 retries.
+- Tests: `tests/test_gpw_xls.py` (new), `tests/test_symbol_registry.py`
+  updated. Docs: roadmap 2.1 checked (xlrd-not-openpyxl note),
+  `docs/tech/symbol-registry.md` seed-source section, architecture,
+  ADR 0006, `docs/planning/sources-shortlist.md`; xlrd added to
+  `pyproject.toml` + `requirements.txt`.
+- Verified at close-out (`.venv`): pytest 44 passed, ruff clean.
+
+**Gotchas:** GPW archive `.xls` files are legacy BIFF8 — openpyxl cannot
+read them (the roadmap said openpyxl; corrected to xlrd, which only reads
+`.xls`). Browser-like User-Agent gets reset by the GPW server; a plain
+non-browser UA is required. Weekends/holidays/pre-publish return HTML
+instead of XLS, so that response must map to `no_data` rather than error.
+The branch's own `TODO.md` commit already flips #11 to Done — that lives
+only in the branch; main's index is untouched until merge.
+
+**Branch state:** this docs commit on `main` (via
+`docs/session-log-2026-12-30-gpw-collector`, squash-merged). Work branch
+`feat/gpw-archive-collector @ 778961e` pushed to origin, clean, no PR yet;
+`main @ 7652f37` before this commit.
+
+**Next:** Review gate on `feat/gpw-archive-collector` vs `main`
+(per-project reviewer), address/waive findings, squash-merge to `main`,
+close #11 and set project status Done, delete local branch. Then confirm a
+live `gpw_xls_daily` run against the real GPW archive writes `prices` rows
+(not yet exercised end-to-end against GPW). Remaining Phase 2: #12 RSS
+pipeline (P1), #13 myfund REST client (P1, 💰 investor gate), #14 NBP
+collector (P2), #16 orchestration (P2). Phase 5 still open: #42/#43/#44,
+board sync waiting on classic PAT (#45).
+
 ## 2026-12-30 — v0.1.0 live on production
 
 **Done:** Re-ran the failed `v0.1.0` release (run `51333384224`) after fixing
