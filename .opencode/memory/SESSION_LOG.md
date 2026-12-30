@@ -10,6 +10,37 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-30 — myfund REST client merged (#13 closed)
+
+**Done:** close-out of the Phase 2.3 (#13) work implemented earlier this
+session (details in the entry below). PR #85 squash-merged to `main` as
+`425e77b` (`feat: myfund REST client + own-wallet holdings snapshot sync
+(#13) (#85)`); issue #13 closed. Squash content confirmed: `app/collectors/myfund.py`,
+`app/scheduler/jobs.py` (+`myfund_sync` cron 18:30 Europe/Warsaw), `app/scheduler/runner.py`,
+`tests/test_myfund.py`, docs (`docs/tech/roadmap.md` 2.3 checked,
+`docs/tech/architecture.md` rows, TODO index, session log) — 9 files, +812/-18.
+Verified on merged `main` this close-out: `pytest -q` → **67 passed**
+(1 Starlette/httpx deprecation warning), `ruff check .` → clean. No docs
+drift: TODO.md already lists #13 under Closed — foundation.
+
+**Gotchas:** none new. Carried forward from the implementation entry:
+`getPortfel.php` wants the exact portfolio **name**, `format=json` is
+mandatory, full response needs `status.code == "0"` + a `tickers` key, one
+Warsaw-today `as_of` per portfolio sync, `raw_json` holds private holdings
+(DB only). Local branch `feat/myfund-rest-client` deleted after merge;
+remote branch kept as granular history. Project board status for #13 still
+needs a classic PAT (#45) — the issue is closed, the item is not set to Done.
+
+**Branch state:** `main @ 425e77b`, clean, in sync with `origin/main`; no
+open work branch (remote `origin/feat/myfund-rest-client` kept). Production
+still runs `v0.1.0` (no release tag for the Phase 2 work yet).
+
+**Next:** Phase 2 remaining — #14 NBP FX collector (P2), #16 collection
+orchestration (P2), then Phase 3. **Pending user actions before the next
+release tag (#24):** `pip install -r requirements.txt` in the DirectAdmin
+venv (xlrd, feedparser, readability-lxml, lxml) and add `MYFUND_API_KEY` to
+the server `backend/.env`, both before the manual restart.
+
 ## 2026-12-30 — myfund REST client + holdings sync implemented (#13)
 
 **Done:** Phase 2.3 (#13) implemented on `feat/myfund-rest-client` → PR #85:
