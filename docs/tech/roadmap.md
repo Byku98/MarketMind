@@ -123,11 +123,12 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       Holdings model reviewed by `investor` before it feeds suggestions.
 - [ ] **2.4 NBP collector** — daily FX table (A), reference rates; into
       `fx_rates` (USD/PLN and EUR/PLN matter for US holdings P/L).
-- [ ] **2.5 Scheduler + run log** — APScheduler in-process; job registry with
+- [x] **2.5 Scheduler + run log** — APScheduler in-process; job registry with
       per-source jitter; retry + exponential backoff; failure isolation
       (one collector's exception never kills the run); `job_runs` row per
       execution (status, counts, duration, error); owner inspection via
-      Discord `/status` (admin API removed by ADR 0008).
+      Discord `/status` (helper ready: `recent_job_runs`; command wiring is
+      Phase 6.2 #59). Implemented 2026-12-30 (#15).
 - [ ] **2.6 Collection orchestration** — daily full run sequence + per-source
       independent schedules; "collected today" flag per source; stale-source
       detection (no data in N days → flag in run log + briefing note).

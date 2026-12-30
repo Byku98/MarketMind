@@ -20,6 +20,8 @@ from app.admin.routes import router as admin_router
 from app.config.settings import Settings, load_settings
 from app.db.connection import Database
 from app.db.migrate import apply_migrations
+from app.scheduler.registry import JOB_REGISTRY
+from app.scheduler.service import SchedulerService
 from app.secrets.service import SecretsService
 
 
@@ -40,8 +42,14 @@ def create_app(settings: Settings) -> FastAPI:
         app.state.db = db
         app.state.secrets = SecretsService(db, settings.master_key)
         app.state.admin_auth = AdminAuth(settings.admin_password)
-        yield
-        db.close()
+        scheduler = SchedulerService(db, JOB_REGISTRY)
+        scheduler.start()
+        app.state.scheduler = scheduler
+        try:
+            yield
+        finally:
+            scheduler.stop()
+            db.close()
 
     app = FastAPI(title="MarketMind", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings

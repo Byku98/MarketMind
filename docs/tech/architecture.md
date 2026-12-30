@@ -195,9 +195,13 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
 | `stale_source_check` | daily | no data N days → flag + briefing note |
 
-Registry = declarative table in `scheduler/`; each run → `job_runs` row
-(status, counts, duration, error). One collector's exception never kills the
-run (2.5). Discord interaction handling is request-driven, not a scheduler job.
+Registry = declarative table in `scheduler/` (`JOB_REGISTRY` of `JobSpec`:
+cron/interval trigger + jitter + retry/backoff); each run inserts a
+`job_runs` row as `running` at start and finalizes it as `ok` / `partial` /
+`failed` with counts, error and duration. One collector's exception never
+kills the run (2.5) and failed attempts roll back partial writes. Discord
+interaction handling is request-driven, not a scheduler job; `/status`
+formatting is wired in Phase 6.2 (#59).
 
 ## 8. API surface draft
 
