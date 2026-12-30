@@ -104,7 +104,7 @@ def run_job(
         # Job function completed: never retry it past this point.
         try:
             status, counts = _normalize_outcome(result)
-            counts_json = json.dumps(counts, sort_keys=True, default=str)
+            counts_json = redact_error(json.dumps(counts, sort_keys=True, default=str))
         except Exception as exc:  # noqa: BLE001 - invalid result is a job failure
             conn.rollback()
             last_error = redact_error(f"{type(exc).__name__}: {exc}")

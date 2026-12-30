@@ -35,6 +35,10 @@ criteria; this file lists issue numbers and current state. Project board:
   `readability-lxml>=0.8.1`, `lxml>=5.0` (#12); install before the next tag's
   restart — tracked in #24. Release smoke matches the served version so a
   missing module is caught, but prod is down until pip runs.
+- **Pending for prod `myfund_sync`:** add owner `MYFUND_API_KEY` to the
+  server `backend/.env` (never committed; server env currently lacks it) and
+  restart; `myfund_sync` fails fast with "MYFUND_API_KEY is not configured"
+  until present — tracked in #24.
 - Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
   prefix is reserved for priority labels (`P1`/`P2`/`P3`).
 - No admin panel/admin login (ADR 0008): operator tokens, LLMs, models, MCPs,
@@ -58,8 +62,7 @@ criteria; this file lists issue numbers and current state. Project board:
 - [ ] #50 — Collectors umbrella (enhancement, P1; backlog) — sub-issues
       #10–#16 (roadmap 2.0–2.6; #13 carries the 💰 investor gate); done
       2026-12-30: #10 design, #79 registry schema+loader, #15 scheduler+run log,
-      #11 GPW archive collector, #12 RSS pipeline
-- [ ] #13 — myfund REST client (enhancement, P1; backlog) — sub of #50
+      #11 GPW archive collector, #12 RSS pipeline, #13 myfund REST client
 - [ ] #14 — NBP collector (enhancement, P2; backlog) — sub of #50
 - [ ] #16 — Collection orchestration (enhancement, P2; backlog) — sub of #50
 
@@ -130,6 +133,9 @@ criteria; this file lists issue numbers and current state. Project board:
       `app/collectors/gpw_xls.py`, xlrd, seed catalog)
 - [x] #12 — Phase 2.2 RSS pipeline (Done 2026-12-30;
       `app/collectors/rss.py`, migration 0003, feedparser/readability)
+- [x] #13 — Phase 2.3 myfund REST client (Done 2026-12-30;
+      `app/collectors/myfund.py`, own-wallet holdings snapshots; public
+      portfolios remain gated on #46/#64)
 - [x] #10 — Phase 2.0 Symbol registry design (Done 2026-12-30)
 - [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
       2026-12-30, `/health` green

@@ -10,6 +10,62 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-30 — myfund REST client + holdings sync implemented (#13)
+
+**Done:** Phase 2.3 (#13) implemented on `feat/myfund-rest-client` → PR #85:
+- `app/collectors/myfund.py` — `MyFundClient` (apiKey query param +
+  `format=json`; `getPortfele.php` wallet discovery; `getPortfel.php`
+  `portfel=<exact name>` full snapshot (requires status.code=="0" and
+  `tickers` key) + `scope=portfel` summary; logical `status.code` errors;
+  key never in error messages) and `sync_myfund` storing `portfolios` +
+  `holdings` snapshots (`tickerClear`, units from `liczbaJednostek`,
+  avg_cost from `cenaZakupu`, currency `walutaWaloru`, one `as_of` per
+  portfolio sync = Warsaw today; per-ticker `data` stays in `raw_json`, full
+  ticker in `raw_json`). Network fetches happen first, then one transaction
+  with per-wallet SAVEPOINTs (caller/runner commits; partial/all-failed
+  status); snapshots replace per portfolio + sync `as_of` (idempotent).
+  `parse_myfund_number` handles `+`, `&nbsp;`, spaces, comma/dot formats;
+  error text scrubbed (`_safe_error`) before counts; `collect_myfund_job`
+  reads `MYFUND_API_KEY` via `load_settings()`.
+- `app/scheduler/jobs.py` — `myfund_sync` cron 18:30 Europe/Warsaw + 300s
+  jitter, 3 retries. Default jobs now: gpw_xls_daily, rss_fetch, myfund_sync.
+- Tests: `tests/test_myfund.py` (client auth/redaction, hostile numbers,
+  idempotent snapshot sync, as_of history, malformed response preserves old
+  snapshot, job_runs counts redaction, partial/all-failure, missing-key
+  fail-fast, job registration); **67 passed**; ruff clean.
+- Review FAIL findings fixed: one `as_of` per portfolio sync (Warsaw today;
+  ticker quote dates stay in raw_json); full response requires
+  `status.code=="0"` + `tickers` (empty dict allowed) so malformed responses
+  preserve snapshots; error text + runner counts scrubbed for `apiKey=` and
+  key literal; fetch-first then one transaction/savepoints (no per-wallet
+  commit leak); docs corrected (no client cache/owner-only job row);
+  multi-tenant wallet schema note added to #63.
+- Verified live with local key (temp DB, no data printed): status ok,
+  6 wallets, 13 holdings, 0 errors.
+- Docs: roadmap 2.3 checked, architecture module/job rows, TODO index,
+  #24 pending action updated.
+
+**Gotchas:** `getPortfel.php` requires exact portfolio **name** (key
+`portfel`), not numeric wallet id; missing `format=json` returns PHP
+var_dump/HTML instead of JSON; `scope=portfel` response has no top-level
+`status` (lenient), full requires `status.code == "0"` and a `tickers`
+key; `portfel.data` is an HTML entity (`&nbsp;`) — snapshot `as_of` is one
+Warsaw-today date per portfolio sync (ticker quote dates are in raw_json).
+REST cannot reach public/community portfolios (only own wallets) — #64
+stays gated on #46. `raw_json` contains private holdings -> DB only, never
+logs/channels. Sync fetches all wallets before opening the write
+transaction; caller/runner commits; per-wallet SAVEPOINTs isolate DB
+failures. Public/community portfolio sync (8 shortlist) remains blocked.
+
+**Branch state:** `feat/myfund-rest-client` → PR #85 (squash); production
+still `v0.1.0` (no release tag yet).
+
+**Next:** #14 NBP FX collector (P2), #16 orchestration (P2), then Phase 3.
+**Pending user actions before next release:** `pip install -r
+requirements.txt` in DirectAdmin venv (xlrd, feedparser, readability-lxml,
+lxml) and add `MYFUND_API_KEY` to server `backend/.env` before restart
+(prod `myfund_sync` fails fast without it) — tracked in #24.
+
 ## 2026-12-30 — RSS pipeline implemented (#12)
 
 **Done:** Phase 2.2 (#12) implemented on `feat/rss-pipeline` → PR #84
