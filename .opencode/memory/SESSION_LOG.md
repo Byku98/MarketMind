@@ -10,6 +10,49 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-30 — RSS pipeline implemented (#12)
+
+**Done:** Phase 2.2 (#12) merged via PR #84 (issue #12 closed):
+- `app/collectors/rss.py` — verified default feeds (bankier, parkiet, money,
+  strefa, gpw_press, gpw_calendar, comparic, cnbc_top) + supplementary list;
+  browser UA (CNBC/Yahoo require it); feedparser on raw bytes + HTML
+  rejection; URL normalization (strip utm/tsrc/feed_item_type) + composite
+  URL+title hash for GPW calendar; accent-insensitive title similarity dedupe
+  (48h window, 0.9 threshold); 14-day freshness filter; per-feed SAVEPOINT
+  isolation (partial status, all-failed raises for retries); dynamic Yahoo
+  per-ticker feeds from active `yahoo_rss` mappings.
+- `app/db/migrations/0003_articles_content.sql` — articles `summary`,
+  `content`, `content_status`, `fetched_at` + `collected_at` index.
+- Content cache: readability-lxml extraction + money.pl `<article>` fallback;
+  blocked domains (bankier/comparic/seekingalpha) skip HTTP -> `feed_only`
+  summary; per-article failures isolated; cached by `url_hash`.
+- `app/scheduler/jobs.py` — `rss_fetch` interval 60 min + 300s jitter,
+  2 retries, wired in default jobs.
+- Docs: sources-shortlist rewritten with exact live-verified URLs/nuances
+  (bankier `/rss/wiadomosci.xml`, parkiet `/rss_main`, strefa `/rss.xml`,
+  plural gpw press, CNBC browser UA, Yahoo `.WA` stale for PL), roadmap 2.2
+  checked, architecture rows, TODO index, #24 pending dependency note updated.
+- Deps added: `feedparser>=6.0.11`, `readability-lxml>=0.8.1`, `lxml>=5.0`.
+- Verification: ruff clean; pytest 53 passed; live run all 8 default feeds:
+  235 items, 175 inserted, 6 duplicate_url, 4 duplicate_title, 50 skipped_old,
+  5 content extracted (limit).
+
+**Gotchas:** CNBC/Yahoo RSS reject library UAs (403/404) -> fixed browser UA
+needed for RSS only (GPW archive still uses honest non-browser UA). Bankier
+`/rss/` is HTML index, not feed; article pages behind Cloudflare -> feed
+excerpt only. GPW kalendarium links are not item-unique -> composite hash
+link+title; skip title similarity for such feeds. Strefa/GPW feed windows
+contain old items -> freshness filter required. Content fetch limit 50/run;
+live probe set 5.
+
+**Branch state:** merged to `main` via PR #84 (squash); local branch deleted;
+remote kept; production still `v0.1.0` (no release tag yet).
+
+**Next:** #13 myfund REST client (P1; investor gate), #14 NBP FX (P2),
+#16 orchestration (P2), then Phase 3. Before next release tag: `pip install -r
+requirements.txt` in DirectAdmin venv (xlrd, feedparser, readability-lxml,
+lxml) — #24.
+
 ## 2026-12-30 — GPW archive XLS collector implemented (#11)
 
 **Done:** Phase 2.1 (#11) implemented on `feat/gpw-archive-collector`;
