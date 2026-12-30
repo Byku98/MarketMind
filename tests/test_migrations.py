@@ -20,7 +20,7 @@ EXPECTED_TABLES = {
 def test_fresh_apply_clean_then_idempotent(tmp_path):
     conn = connect(tmp_path / "m.db")
     try:
-        assert apply_migrations(conn) == [1, 2]  # fresh: applies 0001 + 0002
+        assert apply_migrations(conn) == [1, 2, 3]  # fresh: applies 0001-0003
         assert apply_migrations(conn) == []  # upgrade path: nothing new
         tables = {
             r["name"]
@@ -59,6 +59,12 @@ def test_upgrade_from_0001_adds_registry_schema(tmp_path):
         ).fetchone()
         assert row["asset_class"] == "stock"
         assert row["updated_at"] == "2026-12-30T00:00:00+00:00"
+        (mig_dir / "0003_articles_content.sql").write_text(
+            files["0003_articles_content.sql"], encoding="utf-8"
+        )
+        assert apply_migrations(conn, mig_dir) == [3]
+        article_cols = {r["name"] for r in conn.execute("PRAGMA table_info(articles)")}
+        assert {"summary", "content", "content_status", "fetched_at"} <= article_cols
     finally:
         conn.close()
 

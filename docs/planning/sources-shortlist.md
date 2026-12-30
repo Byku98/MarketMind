@@ -24,25 +24,55 @@ live-checked. REST API endpoint shapes also unverified (docs JS-rendered).
 Drop/replant the three ⚠️ entries if the API shows holdings contradicting the
 claimed style.
 
-## RSS portals — default tracked set
+## RSS portals — verified live 2026-12-30 (scout report)
 
-Already tracked (verified 2026-11-27): bankier.pl, parkiet.com, money.pl,
-strefainwestorow.pl. Known-bad: stockwatch.pl (no feed, bot-blocks).
+Exact URLs (earlier shortlist spellings were approximate: bankier `/rss/` is an
+HTML index, parkiet `/rss` and strefa `/rss` are 404, gpw press path is plural):
 
-**Add (scout verdict ✅):**
-- `gpw.pl/rss_komunikaty_prasowe` — official exchange announcements, zero dedupe overlap
-- `gpw.pl/rss-kalendarium-zdarzen` — market events + ETF unit-count changes
-  ("Zmiana liczby instrumentów w obrocie" — units in circulation, NOT
-  underlying-basket composition; corrected by scout 2026-12-30) — feeds the
-  dynamic-composition invariant
-- `comparic.pl/feed/` — PL macro/FX/rates gap-filler (filter crypto noise)
-- CNBC `id/100003114` (top) + `id/20910258` (markets) — US mega-cap/index/Fed/CPI
-- Yahoo per-ticker feeds `feeds.finance.yahoo.com/rss/2.0/headline?s=<TICKER>` —
-  generated per tracked symbol → fits dynamic composition invariant
-- Seeking Alpha `market_currents.xml` — US breaking briefs
+**Default-checked feeds (`DEFAULT_RSS_FEEDS` in `app/collectors/rss.py`):**
+- Bankier: `https://www.bankier.pl/rss/wiadomosci.xml` (43 items; no guid;
+  utm links; Cloudflare blocks article pages → feed excerpt only)
+- Parkiet: `https://www.parkiet.com/rss_main` (30 items; link guid; paywall
+  teaser only → summary/teaser, no full body)
+- Money.pl: `https://www.money.pl/rss/` (15 items; numeric guid; CDATA +
+  `&nbsp;`; content extractor must prefer `<article>` over readability)
+- Strefa Inwestorów: `https://strefainwestorow.pl/rss.xml` (10 items; full
+  HTML descriptions; feed contains old items → freshness filter required)
+- GPW press releases: `https://www.gpw.pl/rss_komunikaty_prasowe` (50 items;
+  official; no guid; weekly-ish cadence)
+- GPW calendar: `https://www.gpw.pl/rss-kalendarium-zdarzen` (42 items,
+  links/titles not unique → composite hash link+title; day-level midnight
+  pubDate; ETF unit-count changes ("Zmiana liczby instrumentów w obrocie") =
+  units in circulation, NOT underlying-basket composition)
+- Comparic: `https://comparic.pl/feed/` (20 items; WordPress guid; crypto
+  noise; Cloudflare blocks article pages → feed excerpt only)
+- CNBC top: `https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114`
+  (30 items; **browser UA mandatory** else 403; content extractor works)
+- Yahoo per-ticker: `https://feeds.finance.yahoo.com/rss/2.0/headline?s=<TICKER>`
+  (generated from active `yahoo_rss` symbol mappings; **browser UA mandatory**
+  else 404; region/lang optional; US symbols fresh, `.WA` GPW coverage is
+  thin/stale → don't rely on Yahoo for PL freshness; links often off-domain)
 
-**Supplementary (⚠️):** gpw.pl spółek RSS feeds (~2wk stale), analizy.pl /rss
-(low volume, high signal — funds/OKI/macro).
+**Supplementary (verified, not default-checked):**
+- `https://www.bankier.pl/rss/gielda.xml` (overlaps wiadomosci ~20%)
+- `https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258`
+  (CNBC markets — low cadence, stale across holiday week; recheck weekday)
+- `https://seekingalpha.com/market_currents.xml` (7 items, headline-only, no
+  description, ETF distribution noise; article pages not extractable)
+- `https://www.analizy.pl/rss` (low volume/high signal; readability works)
+- `https://www.gpw.pl/rss_komunikaty` (GPW company communiqués, 50 items;
+  supplements gpw_press; duplicate titles exist)
+- English GPW mirrors (`rss-press-releases`, `rss-news`, `rss-communiques`,
+  `rss-calendar-of-market-events`, `rss-resolution-management-board`); GPW
+  `rss-communiques-indices` is stale since 2019.
+
+**Content fetch verdict (readability-lxml + httpx):** works for analizy,
+strefa, CNBC, GPW, parkiet (teaser only), money.pl with `<article>` fallback;
+Cloudflare blocks bankier + comparic article pages (feed summary is the
+ceiling); SA/Yahoo external links often low-yield → fall back to feed summary.
+All feeds parse as strict RSS 2.0; parse raw bytes (declared vs actual
+encoding fine today); HTML 200 responses (wrong URLs) must be rejected by
+content-type/root-tag validation.
 
 **Skip (❌/low signal):** PAP + biznes.pap.pl (Incapsula), rp.pl (Cloudflare),
 pulsinwestora.pl (500), magazynif.pl (DNS-dead), MarketWatch (advice-column
