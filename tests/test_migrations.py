@@ -64,7 +64,9 @@ def test_upgrade_from_0001_adds_registry_schema(tmp_path):
         )
         assert apply_migrations(conn, mig_dir) == [3]
         article_cols = {r["name"] for r in conn.execute("PRAGMA table_info(articles)")}
-        assert {"summary", "content", "content_status", "fetched_at"} <= article_cols
+        assert {"summary", "content", "content_status", "fetched_at", "content_attempts"} <= (
+            article_cols
+        )
     finally:
         conn.close()
 

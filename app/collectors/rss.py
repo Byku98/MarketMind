@@ -39,6 +39,7 @@ TITLE_SIMILARITY_THRESHOLD = 0.9
 TITLE_SIMILARITY_WINDOW_HOURS = 48
 DEFAULT_MAX_AGE_DAYS = 14
 DEFAULT_MAX_CONTENT_FETCHES = 50
+MAX_CONTENT_ATTEMPTS = 3
 
 _TRACKING_PARAMS = {"tsrc", "feed_item_type", "fbclid", "gclid"}
 _BLOCKED_CONTENT_DOMAINS = {"bankier.pl", "comparic.pl", "seekingalpha.com"}
@@ -144,7 +145,7 @@ def clean_text(raw: str | None) -> str | None:
         root = lxml_html.fragment_fromstring(text, create_parent="div")
         for bad in root.xpath(".//script | .//style"):
             bad.drop_tree()
-        text = root.text_content()
+        text = " ".join(root.itertext())
     except Exception:  # malformed HTML fragment
         text = re.sub(r"<[^>]+>", " ", text)
     text = html_lib.unescape(text)
@@ -263,15 +264,24 @@ def _hostname(url: str) -> str:
     return urlsplit(url).netloc.lower().removeprefix("www.")
 
 
+def _host_is(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+def _is_blocked_host(host: str) -> bool:
+    return any(_host_is(host, blocked) for blocked in _BLOCKED_CONTENT_DOMAINS)
+
+
 def _squash(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
 def extract_article_text(html: str, url: str) -> str | None:
     """Extract readable article text; returns None for blocked/noisy pages."""
-    if _hostname(url) in _BLOCKED_CONTENT_DOMAINS:
+    host = _hostname(url)
+    if _is_blocked_host(host):
         return None
-    if _hostname(url).endswith("money.pl"):
+    if _host_is(host, "money.pl"):
         # readability picks the wrong container on money.pl; prefer <article>.
         try:
             tree = lxml_html.fromstring(html)
@@ -296,9 +306,14 @@ def extract_article_text(html: str, url: str) -> str | None:
 def _similar_title(title_norm: str, existing: Sequence[str]) -> bool:
     if len(title_norm) < 10:
         return any(title_norm == other for other in existing)
+    title_digits = re.findall(r"\d+", title_norm)
     for other in existing:
         if title_norm == other:
             return True
+        # Headline updates that differ only by a number (3,4 -> 3,8 proc;
+        # WIG20 -> WIG30) are distinct articles, never duplicates.
+        if re.findall(r"\d+", other) != title_digits:
+            continue
         if len(other) >= 10 and SequenceMatcher(None, title_norm, other).ratio() >= (
             TITLE_SIMILARITY_THRESHOLD
         ):
@@ -386,7 +401,8 @@ def _store_item(
             item.summary,
         ),
     )
-    recent_titles.append(item.title_norm)
+    if not hash_with_title:
+        recent_titles.append(item.title_norm)
     return "inserted"
 
 
@@ -402,54 +418,62 @@ def populate_article_content(
     """Fetch/extract text for pending articles, cached by url_hash.
 
     Blocked domains (Cloudflare/paywall-only) skip HTTP and store the cleaned
-    feed summary as ``feed_only``. Per-article failures are recorded, never
-    raised into the feed run.
+    feed summary as terminal ``feed_only``. Transient fetch errors become
+    retryable ``fetch_error`` until ``MAX_CONTENT_ATTEMPTS`` then terminal
+    ``failed``; extraction misses with a summary are terminal ``feed_only``.
+    Failures never raise into the feed run.
     """
-    counts = {"extracted": 0, "feed_only": 0, "failed": 0}
+    counts = {"extracted": 0, "feed_only": 0, "fetch_error": 0, "failed": 0}
     rows = conn.execute(
         """
-        SELECT url_hash, url, summary
+        SELECT url_hash, url, summary, content_attempts
         FROM articles
-        WHERE content_status IS NULL OR content_status = 'failed'
+        WHERE content_status IS NULL OR content_status = 'fetch_error'
         ORDER BY collected_at DESC
         LIMIT ?
         """,
         (limit,),
     ).fetchall()
     now_iso = (now or datetime.now(UTC)).isoformat(timespec="seconds")
-    for row in rows:
-        url = row["url"]
-        summary = row["summary"]
-        if _hostname(url) in _BLOCKED_CONTENT_DOMAINS:
-            text = summary
-            status = "feed_only"
-        else:
-            try:
-                page = fetcher(url, client=client)
-                extracted = extractor(page, url)
-            except Exception:  # noqa: BLE001 - per-article isolation
-                extracted = None
-            if extracted:
-                text = extracted
-                status = "extracted"
-            elif summary:
-                text = summary
-                status = "feed_only"
-            else:
-                text = None
-                status = "failed"
-        content_hash = (
-            hashlib.sha256(text.encode("utf-8")).hexdigest() if text else None
-        )
+
+    def _update(
+        url_hash: str, text: str | None, status: str, attempts: int
+    ) -> None:
+        content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest() if text else None
         conn.execute(
             """
             UPDATE articles
-            SET content = ?, content_status = ?, fetched_at = ?, content_hash = COALESCE(?, content_hash)
+            SET content = ?, content_status = ?, fetched_at = ?,
+                content_hash = COALESCE(?, content_hash), content_attempts = ?
             WHERE url_hash = ?
             """,
-            (text, status, now_iso, content_hash, row["url_hash"]),
+            (text, status, now_iso, content_hash, attempts, url_hash),
         )
         counts[status] += 1
+
+    for row in rows:
+        url = row["url"]
+        summary = row["summary"]
+        attempts = int(row["content_attempts"] or 0) + 1
+        if _is_blocked_host(_hostname(url)):
+            _update(row["url_hash"], summary, "feed_only", attempts)
+            continue
+        try:
+            page = fetcher(url, client=client)
+        except Exception:  # noqa: BLE001 - transient per-article fetch error
+            status = "fetch_error" if attempts < MAX_CONTENT_ATTEMPTS else "failed"
+            _update(row["url_hash"], summary, status, attempts)
+            continue
+        try:
+            extracted = extractor(page, url) if page else None
+        except Exception:  # noqa: BLE001 - extraction failure is not retryable
+            extracted = None
+        if extracted:
+            _update(row["url_hash"], extracted, "extracted", attempts)
+        elif summary:
+            _update(row["url_hash"], summary, "feed_only", attempts)
+        else:
+            _update(row["url_hash"], None, "failed", attempts)
     return counts
 
 
@@ -477,11 +501,19 @@ def collect_rss_feeds(
     window_start = (now - timedelta(hours=TITLE_SIMILARITY_WINDOW_HOURS)).isoformat(
         timespec="seconds"
     )
+    composite_names = sorted({feed.name for feed in feed_list if feed.hash_with_title})
+    titles_sql = (
+        "SELECT a.title FROM articles AS a JOIN sources AS s ON s.id = a.source_id "
+        "WHERE a.collected_at >= ?"
+    )
+    titles_params: list[Any] = [window_start]
+    if composite_names:
+        placeholders = ",".join("?" for _ in composite_names)
+        titles_sql += f" AND s.name NOT IN ({placeholders})"
+        titles_params.extend(composite_names)
     recent_titles = [
         normalize_title(row["title"])
-        for row in conn.execute(
-            "SELECT title FROM articles WHERE collected_at >= ?", (window_start,)
-        ).fetchall()
+        for row in conn.execute(titles_sql, titles_params).fetchall()
     ]
 
     per_feed: dict[str, dict[str, Any]] = {}
@@ -501,6 +533,9 @@ def collect_rss_feeds(
             "duplicate_title": 0,
             "skipped_old": 0,
         }
+        # Work on a copy: titles/counters from a rolled-back feed must never
+        # leak into later feeds or the totals.
+        local_titles = list(recent_titles)
         conn.execute("SAVEPOINT rss_feed")
         try:
             source_id = _ensure_source(conn, feed)
@@ -518,16 +553,24 @@ def collect_rss_feeds(
                     item,
                     hash_with_title=feed.hash_with_title,
                     now_iso=now_iso,
-                    recent_titles=recent_titles,
+                    recent_titles=local_titles,
                 )
                 result[status] += 1
         except Exception as exc:  # noqa: BLE001 - per-source isolation
             conn.execute("ROLLBACK TO rss_feed")
             conn.execute("RELEASE rss_feed")
             failed_feeds += 1
-            result["error"] = f"{type(exc).__name__}: {exc}"
+            result = {
+                "items": 0,
+                "inserted": 0,
+                "duplicate_url": 0,
+                "duplicate_title": 0,
+                "skipped_old": 0,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
         else:
             conn.execute("RELEASE rss_feed")
+            recent_titles = local_titles
         per_feed[feed.name] = result
         for key in totals:
             totals[key] += int(result[key])

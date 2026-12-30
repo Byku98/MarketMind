@@ -68,6 +68,20 @@ def test_normalize_title_handles_polish_diacritics():
     assert rss.normalize_title("Zyskuje na giełdzie: Łódź — 5%!") == (
         "zyskuje na gieldzie lodz 5"
     )
+    assert rss.clean_text("<p>Hello</p><p>World</p>") == "Hello World"
+    assert rss.clean_text("<div>One</div><div>Two &amp;nbsp; three</div>") == (
+        "One Two three"
+    )
+    # number-only headline updates are distinct articles
+    existing = [rss.normalize_title("Inflacja w Polsce wynosi 3,4 proc. rdr")]
+    assert not rss._similar_title(
+        rss.normalize_title("Inflacja w Polsce wynosi 3,8 proc. rdr"), existing
+    )
+    existing = [rss.normalize_title("WIG20 rośnie o 2 proc.")]
+    assert not rss._similar_title(rss.normalize_title("WIG20 rośnie o 3 proc."), existing)
+    assert rss._similar_title(
+        rss.normalize_title("WIG20 rośnie o 2 proc."), existing
+    )
 
 
 def test_fetch_feed_bytes_uses_browser_ua_and_rejects_html_and_errors():
@@ -194,7 +208,12 @@ def test_collect_dedupes_isolates_sources_and_caches_content(tmp_path):
             "duplicate_title": 1,
             "skipped_old": 1,
         }
-        assert outcome.counts["content"] == {"extracted": 4, "feed_only": 1, "failed": 0}
+        assert outcome.counts["content"] == {
+            "extracted": 4,
+            "feed_only": 1,
+            "fetch_error": 0,
+            "failed": 0,
+        }
         assert "https://www.bankier.pl/artykul/1?utm_source=rss" not in content_calls
 
         rows = conn.execute(
@@ -250,6 +269,121 @@ def test_all_feeds_failing_raises_for_runner_retry(tmp_path):
             )
     finally:
         conn.close()
+
+
+def test_savepoint_rollback_discards_titles_and_counts(tmp_path, monkeypatch):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+        fresh = now - timedelta(hours=1)
+        feed_b = rss.FeedSource("feed_b", "https://feed-b.test/rss")
+        feed_c = rss.FeedSource("feed_c", "https://feed-c.test/rss")
+        payloads = {
+            feed_b.url: _feed(
+                _item("Unique story from feed B", "https://example.com/b1", fresh)
+                + _item("Bad item", "https://example.com/b2", fresh)
+            ),
+            feed_c.url: _feed(
+                _item("Unique story from feed B", "https://example.com/c1", fresh)
+            ),
+        }
+        original = rss._store_item
+
+        def flaky(conn_, source_id, item, **kwargs):
+            if item.title == "Bad item":
+                raise RuntimeError("boom mid-feed")
+            return original(conn_, source_id, item, **kwargs)
+
+        monkeypatch.setattr(rss, "_store_item", flaky)
+
+        outcome = rss.collect_rss_feeds(
+            conn,
+            feeds=(feed_b, feed_c),
+            include_yahoo=False,
+            fetcher=lambda url, client=None: payloads[url],
+            fetch_content=False,
+            now=now,
+        )
+        conn.commit()
+
+        assert outcome.status == "partial"
+        assert outcome.counts["feeds"]["feed_b"]["inserted"] == 0
+        assert outcome.counts["feeds"]["feed_b"]["error"] == "RuntimeError: boom mid-feed"
+        assert outcome.counts["feeds"]["feed_c"]["inserted"] == 1
+        assert outcome.counts["totals"]["inserted"] == 1
+        rows = conn.execute("SELECT title, url FROM articles").fetchall()
+        assert [(r["title"], r["url"]) for r in rows] == [
+            ("Unique story from feed B", "https://example.com/c1")
+        ]
+    finally:
+        conn.close()
+
+
+def test_content_fetch_errors_retry_then_cap(tmp_path, monkeypatch):
+    conn = _conn(tmp_path)
+    try:
+        monkeypatch.setattr(rss, "MAX_CONTENT_ATTEMPTS", 2)
+        now = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+        feed = rss.FeedSource("feed", "https://feed.test/rss")
+        xml = _feed(
+            _item(
+                "Artykuł do pobrania",
+                "https://example.com/article",
+                now - timedelta(hours=1),
+                "Summary fallback",
+            )
+        )
+        calls: list[str] = []
+
+        def failing_fetcher(url, client=None):
+            calls.append(url)
+            raise rss.RssError("HTTP 503")
+
+        def run():
+            return rss.collect_rss_feeds(
+                conn,
+                feeds=(feed,),
+                include_yahoo=False,
+                fetcher=lambda url, client=None: xml,
+                content_fetcher=failing_fetcher,
+                now=now,
+            )
+
+        first = run()
+        conn.commit()
+        assert first.counts["content"]["fetch_error"] == 1
+        row = conn.execute(
+            "SELECT content_status, content_attempts, content FROM articles"
+        ).fetchone()
+        assert tuple(row) == ("fetch_error", 1, "Summary fallback")
+
+        second = run()
+        conn.commit()
+        assert second.counts["content"]["failed"] == 1
+        row = conn.execute(
+            "SELECT content_status, content_attempts FROM articles"
+        ).fetchone()
+        assert tuple(row) == ("failed", 2)
+
+        third = run()
+        conn.commit()
+        assert third.counts["content"] == {
+            "extracted": 0,
+            "feed_only": 0,
+            "fetch_error": 0,
+            "failed": 0,
+        }
+        assert calls == ["https://example.com/article", "https://example.com/article"]
+    finally:
+        conn.close()
+
+
+def test_blocked_domain_and_money_pl_suffix_matching():
+    assert rss._is_blocked_host("biznes.bankier.pl") is True
+    assert rss._is_blocked_host("m.comparic.pl") is True
+    assert rss._is_blocked_host("bankier.pl.evil.test") is False
+    assert rss._host_is("notmoney.pl", "money.pl") is False
+    assert rss._host_is("www.money.pl", "money.pl") is True
 
 
 def test_yahoo_ticker_feeds_come_from_active_mappings(tmp_path):

@@ -12,7 +12,8 @@ Format per entry:
 
 ## 2026-12-30 — RSS pipeline implemented (#12)
 
-**Done:** Phase 2.2 (#12) merged via PR #84 (issue #12 closed):
+**Done:** Phase 2.2 (#12) implemented on `feat/rss-pipeline` → PR #84
+(issue #12 closed):
 - `app/collectors/rss.py` — verified default feeds (bankier, parkiet, money,
   strefa, gpw_press, gpw_calendar, comparic, cnbc_top) + supplementary list;
   browser UA (CNBC/Yahoo require it); feedparser on raw bytes + HTML
@@ -33,9 +34,14 @@ Format per entry:
   plural gpw press, CNBC browser UA, Yahoo `.WA` stale for PL), roadmap 2.2
   checked, architecture rows, TODO index, #24 pending dependency note updated.
 - Deps added: `feedparser>=6.0.11`, `readability-lxml>=0.8.1`, `lxml>=5.0`.
-- Verification: ruff clean; pytest 53 passed; live run all 8 default feeds:
+- Verification: ruff clean; pytest 56 passed; live run all 8 default feeds:
   235 items, 175 inserted, 6 duplicate_url, 4 duplicate_title, 50 skipped_old,
-  5 content extracted (limit).
+  5 content extracted (limit). Review FAIL findings fixed before merge:
+  savepoint rollback now discards copied title list/counters; title dedupe
+  preserves number-variant headlines; block-tag text extraction joins with
+  spaces; content cache splits retryable `fetch_error` (attempt cap 3) from
+  terminal `feed_only`/`failed`; blocked-domain suffix matching; composite
+  feed titles excluded from shared dedupe; exact job-set test restored.
 
 **Gotchas:** CNBC/Yahoo RSS reject library UAs (403/404) -> fixed browser UA
 needed for RSS only (GPW archive still uses honest non-browser UA). Bankier
@@ -45,8 +51,8 @@ link+title; skip title similarity for such feeds. Strefa/GPW feed windows
 contain old items -> freshness filter required. Content fetch limit 50/run;
 live probe set 5.
 
-**Branch state:** merged to `main` via PR #84 (squash); local branch deleted;
-remote kept; production still `v0.1.0` (no release tag yet).
+**Branch state:** `feat/rss-pipeline` → PR #84 (squash); production still
+`v0.1.0` (no release tag yet).
 
 **Next:** #13 myfund REST client (P1; investor gate), #14 NBP FX (P2),
 #16 orchestration (P2), then Phase 3. Before next release tag: `pip install -r
