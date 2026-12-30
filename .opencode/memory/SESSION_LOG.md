@@ -10,6 +10,48 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-30 — myfund REST client + holdings sync implemented (#13)
+
+**Done:** Phase 2.3 (#13) implemented on `feat/myfund-rest-client` → PR #85:
+- `app/collectors/myfund.py` — `MyFundClient` (apiKey query param +
+  `format=json`; `getPortfele.php` wallet discovery; `getPortfel.php`
+  `portfel=<exact name>` full snapshot + `scope=portfel` summary; logical
+  `status.code` errors; key never in error messages) and `sync_myfund`
+  storing `portfolios` + `holdings` snapshots (`tickerClear`, units from
+  `liczbaJednostek`, avg_cost from `cenaZakupu`, currency `walutaWaloru`,
+  `as_of` from ticker `data`/Warsaw today, full ticker in `raw_json`).
+  Snapshots replace per portfolio/as_of (idempotent re-run); per-wallet
+  SAVEPOINT isolation (partial/all-failed); `parse_myfund_number` handles
+  `+`, `&nbsp;`, spaces, comma/dot formats; `collect_myfund_job` reads
+  `MYFUND_API_KEY` via `load_settings()`.
+- `app/scheduler/jobs.py` — `myfund_sync` cron 18:30 Europe/Warsaw + 300s
+  jitter, 3 retries. Default jobs now: gpw_xls_daily, rss_fetch, myfund_sync.
+- Tests: `tests/test_myfund.py` (client auth/redaction, hostile numbers,
+  idempotent snapshot sync, partial/all-failure, job registration); 63
+  passed; ruff clean.
+- Verified live with local key (temp DB, no data printed): status ok,
+  6 wallets, 13 holdings, 0 errors.
+- Docs: roadmap 2.3 checked, architecture module/job rows, TODO index,
+  #24 pending action updated.
+
+**Gotchas:** `getPortfel.php` requires exact portfolio **name** (key
+`portfel`), not numeric wallet id; missing `format=json` returns PHP
+var_dump/HTML instead of JSON; `scope=portfel` response has no top-level `status`, full has
+`status.code == "0"`. `portfel.data` is an HTML entity (`&nbsp;`) — use
+per-ticker `data` (YYYY-MM-DD) or Warsaw today for `as_of`. REST cannot
+reach public/community portfolios (only own wallets) — #64 stays gated on
+#46. `raw_json` contains private holdings -> DB only, never logs/channels.
+Public/community portfolio sync (8 shortlist) remains blocked.
+
+**Branch state:** `feat/myfund-rest-client` → PR #85 (squash); production
+still `v0.1.0` (no release tag yet).
+
+**Next:** #14 NBP FX collector (P2), #16 orchestration (P2), then Phase 3.
+**Pending user actions before next release:** `pip install -r
+requirements.txt` in DirectAdmin venv (xlrd, feedparser, readability-lxml,
+lxml) and add `MYFUND_API_KEY` to server `backend/.env` before restart
+(prod `myfund_sync` fails fast without it) — tracked in #24.
+
 ## 2026-12-30 — RSS pipeline implemented (#12)
 
 **Done:** Phase 2.2 (#12) implemented on `feat/rss-pipeline` → PR #84

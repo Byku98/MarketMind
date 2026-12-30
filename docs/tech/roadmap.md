@@ -118,21 +118,28 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       filter 14d; migration 0003 (`summary`, `content`, `content_status`,
       `fetched_at`); blocked-domain feed-only fallback; `rss_fetch` hourly
       + 300s jitter; dynamic Yahoo per-ticker feeds from active mappings.
-- [ ] **2.3 💰 myfund REST client** — ✅ VERIFIED LIVE 2026-11-30 (scout
+- [x] **2.3 💰 myfund REST client** — ✅ VERIFIED LIVE 2026-11-30 (scout
       report + developer probe). REST v1: paths end `.php`, auth = `apiKey`
       URL query param (NOT header; redact from logs). Flow:
       `getPortfele.php` discovery (6 own wallets confirmed) →
-      `getPortfel.php` full scope for daily snapshot (137 KB, prices
-      embedded) / `scope=portfel` for cheap triage (785 B); 5-min server
-      cache (poll floor); HTTP 200 even on logical errors — branch on
-      `status.code`; numbers arrive as hostile strings (+-prefixed,
-      `&nbsp;`). Own wallets only — public portfolios NOT reachable (only
-      path: user subscribes in-app, untested). Auth from secrets service.
-      Official MCP also verified live (OAuth DCR+PKCE, 14 tools incl.
-      positions/dashboard/prices/disclosures, 60 reads/min documented,
-      tokens in local `.env`): richer than REST — candidate for the
-      money-logic tier (Phase 3/4); REST stays the collector tier.
-      Holdings model reviewed by `investor` before it feeds suggestions.
+      `getPortfel.php?portfel=<exact name>&format=json` full scope daily
+      snapshot (JSON response; `tickers` keyed dict; prices embedded) /
+      `scope=portfel` for cheap triage (summary only, no top-level status);
+      5-min server cache (poll floor); HTTP 200 even on logical errors —
+      branch on `status.code`; numbers arrive as hostile strings
+      (+-prefixed, `&nbsp;`). Own wallets only — public portfolios NOT
+      reachable (only path: user subscribes in-app, untested → #46/#64).
+      Auth from config (`MYFUND_API_KEY` owner env). Official MCP also
+      verified live (OAuth DCR+PKCE, 14 tools incl. positions/dashboard/
+      prices/disclosures, 60 reads/min documented, tokens in local `.env`):
+      richer than REST — candidate for the money-logic tier (Phase 3/4);
+      REST stays the collector tier. Holdings model reviewed by `investor`
+      before it feeds suggestions (Phase 3 gate).
+      Implemented 2026-12-30 (#13): `MyFundClient`, key redaction, hostile
+      number normalization, `sync_myfund` portfolios/holdings snapshots
+      (per-wallet savepoints, per-portfolio/as_of replace = idempotent),
+      `myfund_sync` cron 18:30 Europe/Warsaw + 300s jitter, 3 retries.
+      Live probe: 6 wallets / 13 holdings / 0 errors.
 - [ ] **2.4 NBP collector** — daily FX table (A), reference rates; into
       `fx_rates` (USD/PLN and EUR/PLN matter for US holdings P/L).
 - [x] **2.5 Scheduler + run log** — APScheduler in-process; job registry with
