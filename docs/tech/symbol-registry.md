@@ -28,7 +28,7 @@ Non-goals for 2.0: fetching data (2.1–2.4), subscriber subscriptions
 | `asset_class` | TEXT NOT NULL DEFAULT `'stock'` | `stock` \| `etf` \| `index` \| `bond` \| `other` |
 | `currency` | TEXT | trading currency (`PLN`, `USD`, …) |
 | `isin` | TEXT | optional, unique when present |
-| `updated_at` | TEXT | last registry edit (ISO-8601 UTC); set by registry loader |
+| `updated_at` | TEXT NOT NULL | last registry edit (ISO-8601 UTC); migration backfills pre-existing rows, loader writes it on upsert |
 
 Identity key stays `UNIQUE (ticker, exchange)`:
 
@@ -154,16 +154,17 @@ CREATE INDEX idx_symbol_constituents_active
    `symbol_constituents` rows; code querying `current constituents(container)`
    gets the as-of-today set and, for backtests/analysis, as-of-any-date set.
 
-## 6. Migration `0002` outline (to implement after agreement)
+## 6. Migration `0002` (implemented in #79)
 
 - `ALTER TABLE symbols ADD COLUMN` × 4 (`asset_class`, `currency`, `isin`,
   `updated_at`); backfill existing rows (`asset_class='stock'`, `updated_at`
   = migration timestamp).
 - `CREATE TABLE symbol_mappings` + index.
 - `CREATE TABLE symbol_constituents` + index.
-- Seed current WIG20/WIG80/ETF/index symbols + mappings in repo seed data
-  (idempotent upsert by `(ticker, exchange)` / `(source, source_exchange,
-  source_symbol)`), populated/verified when #11 parses the GPW archive.
+- Seed current index containers + mappings in repo seed data (idempotent
+  upsert by `(ticker, exchange)` / `(source, source_exchange,
+  source_symbol)`); equity/ETF symbols and venue mappings are populated and
+  verified when #11 parses the GPW archive.
 
 Migration must stay Postgres-migratable: ISO-8601 UTC TEXT timestamps,
 INTEGER PKs, no SQLite-only types, no strict-FK breakage.
@@ -176,6 +177,9 @@ INTEGER PKs, no SQLite-only types, no strict-FK breakage.
 2. Symbol additions (`asset_class`, `currency`, `isin`, `updated_at`) and the
    two new tables `symbol_mappings` + `symbol_constituents` as above.
 3. `tracked_symbols` stays in Phase 6.1/#58, referencing `symbols(id)`.
-4. Seed catalog source: initial WIG20/WIG80/GPW ETFs/US large caps seeded as
-   versioned repo data, refined by #11 parser output; owner edits via config
+4. Seed catalog source: repo seed ships the index containers (WIG20/WIG80)
+   now; stock/ETF/US-large-cap symbols and their verified per-source mappings
+   are added from #11's GPW archive parser output — never invented ahead of
+   verification. The seed loader is idempotent and preserves existing
+   `asset_class` and owner-deactivated `active` state; owner edits via config
    agent later.

@@ -41,39 +41,48 @@ def seed_catalog(
     conn: sqlite3.Connection,
     catalog: dict[str, tuple[dict[str, Any], ...]] | None = None,
 ) -> dict[str, int]:
-    """Idempotently apply a catalog seed (defaults to the repo seed)."""
-    data = catalog or SEED_CATALOG
+    """Idempotently apply a catalog seed (defaults to the repo seed).
+
+    Atomic inside a SAVEPOINT; the caller owns the outer transaction/commit.
+    """
+    data = SEED_CATALOG if catalog is None else catalog
     symbols = data.get("symbols", ())
     mappings = data.get("mappings", ())
 
-    for spec in symbols:
-        upsert_symbol(
-            conn,
-            spec["ticker"],
-            spec["exchange"],
-            name=spec.get("name"),
-            asset_class=spec.get("asset_class", "stock"),
-            currency=spec.get("currency"),
-            isin=spec.get("isin"),
-        )
-
-    for mapping in mappings:
-        row = conn.execute(
-            "SELECT id FROM symbols WHERE ticker = ? AND exchange = ?",
-            (mapping["ticker"].strip().upper(), mapping["exchange"].strip().upper()),
-        ).fetchone()
-        if row is None:
-            raise ValueError(
-                f"mapping references unknown symbol {mapping['ticker']}/{mapping['exchange']}"
+    conn.execute("SAVEPOINT seed_catalog")
+    try:
+        for spec in symbols:
+            upsert_symbol(
+                conn,
+                spec["ticker"],
+                spec["exchange"],
+                name=spec.get("name"),
+                asset_class=spec.get("asset_class"),
+                currency=spec.get("currency"),
+                isin=spec.get("isin"),
             )
-        upsert_mapping(
-            conn,
-            int(row["id"]),
-            mapping["source"],
-            mapping["source_symbol"],
-            source_exchange=mapping.get("source_exchange", ""),
-            notes=mapping.get("notes"),
-        )
 
-    conn.commit()
+        for mapping in mappings:
+            row = conn.execute(
+                "SELECT id FROM symbols WHERE ticker = ? AND exchange = ?",
+                (mapping["ticker"].strip().upper(), mapping["exchange"].strip().upper()),
+            ).fetchone()
+            if row is None:
+                raise ValueError(
+                    "mapping references unknown symbol "
+                    f"{mapping['ticker']}/{mapping['exchange']}"
+                )
+            upsert_mapping(
+                conn,
+                int(row["id"]),
+                mapping["source"],
+                mapping["source_symbol"],
+                source_exchange=mapping.get("source_exchange", ""),
+                notes=mapping.get("notes"),
+            )
+    except Exception:
+        conn.execute("ROLLBACK TO seed_catalog")
+        conn.execute("RELEASE seed_catalog")
+        raise
+    conn.execute("RELEASE seed_catalog")
     return {"symbols": len(symbols), "mappings": len(mappings)}

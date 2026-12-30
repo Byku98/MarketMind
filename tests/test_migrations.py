@@ -44,12 +44,21 @@ def test_upgrade_from_0001_adds_registry_schema(tmp_path):
     conn = connect(tmp_path / "up.db")
     try:
         assert apply_migrations(conn, mig_dir) == [1]
+        conn.execute(
+            "INSERT INTO symbols (ticker, exchange, name, active) VALUES ('PKO', 'GPW', 'PKO', 1)"
+        )
+        conn.commit()
         (mig_dir / "0002_symbol_registry.sql").write_text(
             files["0002_symbol_registry.sql"], encoding="utf-8"
         )
         assert apply_migrations(conn, mig_dir) == [2]
         columns = {r["name"] for r in conn.execute("PRAGMA table_info(symbols)")}
         assert {"asset_class", "currency", "isin", "updated_at"} <= columns
+        row = conn.execute(
+            "SELECT asset_class, updated_at FROM symbols WHERE ticker = 'PKO'"
+        ).fetchone()
+        assert row["asset_class"] == "stock"
+        assert row["updated_at"] == "2026-12-30T00:00:00+00:00"
     finally:
         conn.close()
 

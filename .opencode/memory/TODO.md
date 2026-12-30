@@ -50,8 +50,8 @@ criteria; this file lists issue numbers and current state. Project board:
 - [ ] #53 — Phase 0 umbrella (docs, P1; tracking) — sub-issues #1, #2
 - [ ] #1 — Domain glossary (docs, P1; backlog) — sub of #53
 - [ ] #50 — Collectors umbrella (enhancement, P1; backlog) — sub-issues
-      #10–#16 (roadmap 2.0–2.6; #13 carries the 💰 investor gate)
-- [ ] #10 — Symbol registry design (enhancement, P1; backlog) — sub of #50
+      #10–#16 (roadmap 2.0–2.6; #13 carries the 💰 investor gate); #10 design
+      done/closed and #79 registry schema+loader done 2026-12-30
 - [ ] #11 — GPW archive collector (enhancement, P1; backlog) — sub of #50
 - [ ] #12 — RSS pipeline (enhancement, P1; backlog) — sub of #50
 - [ ] #13 — myfund REST client (enhancement, P1; backlog) — sub of #50
@@ -119,6 +119,9 @@ criteria; this file lists issue numbers and current state. Project board:
 
 ## Closed — foundation
 
+- [x] #79 — Phase 2.0a Symbol registry migration + loader (Done 2026-12-30;
+      `0002_symbol_registry.sql`, `app/symbols/`; docs/tech/symbol-registry.md)
+- [x] #10 — Phase 2.0 Symbol registry design (Done 2026-12-30)
 - [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
       2026-12-30, `/health` green
 - [x] #48 — Phase 5.5 TLS + subdomain (chore, P2) — Done 2026-12-30

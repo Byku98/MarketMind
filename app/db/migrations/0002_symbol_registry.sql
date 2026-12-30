@@ -1,12 +1,18 @@
 -- Symbol registry (Phase 2.0, #10/#79; docs/tech/symbol-registry.md).
 -- Conventions: ISO-8601 UTC TEXT timestamps, INTEGER PKs, no SQLite-only types.
 
-ALTER TABLE symbols ADD COLUMN asset_class TEXT NOT NULL DEFAULT 'stock';
+ALTER TABLE symbols
+    ADD COLUMN asset_class TEXT NOT NULL DEFAULT 'stock'
+    CHECK (asset_class IN ('stock', 'etf', 'index', 'bond', 'other'));
 ALTER TABLE symbols ADD COLUMN currency TEXT;
 ALTER TABLE symbols ADD COLUMN isin TEXT;
-ALTER TABLE symbols ADD COLUMN updated_at TEXT;
+ALTER TABLE symbols ADD COLUMN updated_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00+00:00';
 
-CREATE UNIQUE INDEX idx_symbols_isin ON symbols (isin) WHERE isin IS NOT NULL;
+-- Backfill pre-existing symbols with the migration timestamp.
+UPDATE symbols SET updated_at = '2026-12-30T00:00:00+00:00';
+
+CREATE UNIQUE INDEX idx_symbols_isin
+    ON symbols (isin) WHERE isin IS NOT NULL AND isin <> '';
 
 CREATE TABLE symbol_mappings (
     id               INTEGER PRIMARY KEY,
@@ -21,6 +27,11 @@ CREATE TABLE symbol_mappings (
 );
 
 CREATE INDEX idx_symbol_mappings_symbol ON symbol_mappings (symbol_id, source);
+
+-- At most one active mapping per symbol/source/namespace (deterministic
+-- mapping_for; Postgres supports partial unique indexes too).
+CREATE UNIQUE INDEX idx_symbol_mappings_active_symbol_source
+    ON symbol_mappings (symbol_id, source, source_exchange) WHERE active = 1;
 
 CREATE TABLE symbol_constituents (
     id            INTEGER PRIMARY KEY,

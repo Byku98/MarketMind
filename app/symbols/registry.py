@@ -29,8 +29,8 @@ def resolve_symbol(
 ) -> int | None:
     """Return the canonical symbol id for an exact active source mapping.
 
-    ``None`` means unmapped (caller skips and counts the row); no fuzzy or
-    case-insensitive matching happens here.
+    ``None`` means unmapped or inactive (caller skips and counts the row); no
+    fuzzy or case-insensitive matching happens here.
     """
     row = conn.execute(
         """
@@ -76,17 +76,22 @@ def upsert_symbol(
     exchange: str,
     *,
     name: str | None = None,
-    asset_class: str = "stock",
+    asset_class: str | None = None,
     currency: str | None = None,
     isin: str | None = None,
-    active: int = 1,
+    active: int | None = None,
 ) -> int:
-    """Insert or update a canonical symbol; idempotent by (ticker, exchange)."""
+    """Insert or update a canonical symbol; idempotent by (ticker, exchange).
+
+    Omitted (``None``) optional fields preserve an existing row's values —
+    re-seeding never reactivates an owner-deactivated symbol or changes its
+    asset class.
+    """
     canonical_ticker = ticker.strip().upper()
     canonical_exchange = exchange.strip().upper()
     if not canonical_ticker or not canonical_exchange:
         raise ValueError("ticker and exchange are required")
-    if asset_class not in ASSET_CLASSES:
+    if asset_class is not None and asset_class not in ASSET_CLASSES:
         raise ValueError(f"unknown asset_class: {asset_class!r}")
 
     now = _utcnow()
@@ -105,8 +110,8 @@ def upsert_symbol(
                 canonical_ticker,
                 canonical_exchange,
                 name,
-                active,
-                asset_class,
+                1 if active is None else active,
+                asset_class or "stock",
                 currency,
                 isin,
                 now,
@@ -119,10 +124,10 @@ def upsert_symbol(
         """
         UPDATE symbols
         SET name = COALESCE(?, name),
-            asset_class = ?,
+            asset_class = COALESCE(?, asset_class),
             currency = COALESCE(?, currency),
             isin = COALESCE(?, isin),
-            active = ?,
+            active = COALESCE(?, active),
             updated_at = ?
         WHERE id = ?
         """,
@@ -139,9 +144,12 @@ def upsert_mapping(
     *,
     source_exchange: str = "",
     notes: str | None = None,
-    active: int = 1,
+    active: int | None = None,
 ) -> int:
-    """Insert or update a source mapping; idempotent by the source key."""
+    """Insert or update a source mapping; idempotent by the source key.
+
+    Omitted ``active`` preserves an existing row's value.
+    """
     now = _utcnow()
     row = conn.execute(
         """
@@ -157,7 +165,15 @@ def upsert_mapping(
                 (symbol_id, source, source_symbol, source_exchange, active, notes, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (symbol_id, source, source_symbol, source_exchange, active, notes, now),
+            (
+                symbol_id,
+                source,
+                source_symbol,
+                source_exchange,
+                1 if active is None else active,
+                notes,
+                now,
+            ),
         )
         return int(cur.lastrowid)
 
@@ -165,7 +181,10 @@ def upsert_mapping(
     conn.execute(
         """
         UPDATE symbol_mappings
-        SET symbol_id = ?, active = ?, notes = COALESCE(?, notes), updated_at = ?
+        SET symbol_id = ?,
+            active = COALESCE(?, active),
+            notes = COALESCE(?, notes),
+            updated_at = ?
         WHERE id = ?
         """,
         (symbol_id, active, notes, now, mapping_id),
