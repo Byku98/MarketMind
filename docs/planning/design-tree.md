@@ -35,6 +35,12 @@ MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 ├── Data sources (🔍 verified 2026-11-27 unless noted)
 │   ├── Market data: GPW "Archiwum notowań" free XLS (akcje/indeksy/ETF/
 │   │   obligacje); stooq bot-blocked; NBP free FX/rates API
+│   ├── Symbol registry (Phase 2.0, #10, agreed 2026-12-30): canonical
+│   │   `symbols(ticker, exchange)` with short exchange namespaces `GPW`/`US`
+│   │   (not MIC); per-source `symbol_mappings` (exact lookup, unmapped rows
+│   │   skipped); dynamic index/ETF composition history in
+│   │   `symbol_constituents` (valid_from/valid_to). Detail:
+│   │   docs/tech/symbol-registry.md
 │   ├── News RSS (live-verified): bankier.pl, parkiet.com, money.pl,
 │   │   strefainwestorow.pl + staggered set in sources-shortlist.md.
 │   │   ✅ Relevance = investing/finance including country & global macro
