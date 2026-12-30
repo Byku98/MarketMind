@@ -35,8 +35,9 @@ host internals.
   Phase 2's workload shape.
 - The single process runs both web and scheduler (Q10): event-loop
   discipline matters — no blocking calls inside async handlers or jobs;
-  the XLS parsing job (openpyxl) is CPU-bound and must run in an executor
-  thread, not the loop.
+  the XLS parsing job (xlrd for GPW's legacy BIFF8 `.xls`; amended 2026-12-30
+  from openpyxl after live source verification) is CPU-bound and must run in
+  an executor thread, not the loop.
 - The WSGI shim is a permanent, small piece of moving parts (thread +
   localhost port) — documented in `passenger_wsgi.py` itself and covered by
   the 5.1 smoke test.

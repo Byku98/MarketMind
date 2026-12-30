@@ -54,7 +54,7 @@ app/
 │   ├── crypto.py      # Fernet/AES-GCM; master key from SECRET_MASTER_KEY
 │   └── service.py     # per-subscriber myfund credential storage only
 ├── collectors/        # one module per source; failure-isolated (2.1–2.4)
-│   ├── gpw_xls.py     # daily XLS archives → prices
+│   ├── gpw_xls.py     # daily XLS archives → prices (xlrd BIFF8; 2.1)
 │   ├── rss.py         # portal/source feeds → articles (url_hash dedupe)
 │   ├── myfund.py      # REST v1 client → own wallets (owner/per-subscriber)
 │   └── nbp.py         # daily FX table → fx_rates
@@ -195,7 +195,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
 | `stale_source_check` | daily | no data N days → flag + briefing note |
 
-Registry = declarative table in `scheduler/` (`JOB_REGISTRY` of `JobSpec`:
+Registry = declarative `default_jobs()` in `scheduler/jobs.py` (`JobSpec`:
 cron/interval trigger + jitter + retry/backoff); each run inserts a
 `job_runs` row as `running` at start and finalizes it as `ok` / `partial` /
 `failed` with counts, error and duration. One collector's exception never

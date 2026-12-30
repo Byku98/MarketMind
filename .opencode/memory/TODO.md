@@ -51,8 +51,8 @@ criteria; this file lists issue numbers and current state. Project board:
 - [ ] #1 — Domain glossary (docs, P1; backlog) — sub of #53
 - [ ] #50 — Collectors umbrella (enhancement, P1; backlog) — sub-issues
       #10–#16 (roadmap 2.0–2.6; #13 carries the 💰 investor gate); done
-      2026-12-30: #10 design, #79 registry schema+loader, #15 scheduler+run log
-- [ ] #11 — GPW archive collector (enhancement, P1; backlog) — sub of #50
+      2026-12-30: #10 design, #79 registry schema+loader, #15 scheduler+run log,
+      #11 GPW archive collector
 - [ ] #12 — RSS pipeline (enhancement, P1; backlog) — sub of #50
 - [ ] #13 — myfund REST client (enhancement, P1; backlog) — sub of #50
 - [ ] #14 — NBP collector (enhancement, P2; backlog) — sub of #50
@@ -121,6 +121,8 @@ criteria; this file lists issue numbers and current state. Project board:
 - [x] #79 — Phase 2.0a Symbol registry migration + loader (Done 2026-12-30;
       `0002_symbol_registry.sql`, `app/symbols/`; docs/tech/symbol-registry.md)
 - [x] #15 — Phase 2.5 Scheduler + run log (Done 2026-12-30; `app/scheduler/`)
+- [x] #11 — Phase 2.1 GPW archive collector (Done 2026-12-30;
+      `app/collectors/gpw_xls.py`, xlrd, seed catalog)
 - [x] #10 — Phase 2.0 Symbol registry design (Done 2026-12-30)
 - [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
       2026-12-30, `/health` green

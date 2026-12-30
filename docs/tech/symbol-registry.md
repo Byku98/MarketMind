@@ -177,9 +177,9 @@ INTEGER PKs, no SQLite-only types, no strict-FK breakage.
 2. Symbol additions (`asset_class`, `currency`, `isin`, `updated_at`) and the
    two new tables `symbol_mappings` + `symbol_constituents` as above.
 3. `tracked_symbols` stays in Phase 6.1/#58, referencing `symbols(id)`.
-4. Seed catalog source: repo seed ships the index containers (WIG20/WIG80)
-   now; stock/ETF/US-large-cap symbols and their verified per-source mappings
-   are added from #11's GPW archive parser output — never invented ahead of
-   verification. The seed loader is idempotent and preserves existing
+4. Seed catalog source: verified GPW archive output (#11, 2026-12-29
+   snapshot: stocks, indices incl. WIG20/SWIG80, ETFs, bonds) is versioned
+   repo seed data (`app/symbols/gpw_archive_seed.json`); US large caps are
+   added separately. The seed loader is idempotent and preserves existing
    `asset_class` and owner-deactivated `active` state; owner edits via config
    agent later.

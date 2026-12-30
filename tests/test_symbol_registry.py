@@ -17,7 +17,7 @@ from app.symbols.registry import (
     upsert_mapping,
     upsert_symbol,
 )
-from app.symbols.seed import SEED_SYMBOLS, seed_catalog
+from app.symbols.seed import seed_catalog
 
 
 def _conn(tmp_path: Path):
@@ -130,7 +130,13 @@ def test_seed_catalog_is_idempotent_and_preserves_owner_state(tmp_path):
     try:
         catalog = {
             "symbols": (
-                *SEED_SYMBOLS,
+                {
+                    "ticker": "WIG20",
+                    "exchange": "GPW",
+                    "name": "WIG20",
+                    "asset_class": "index",
+                    "currency": "PLN",
+                },
                 {
                     "ticker": "PKO",
                     "exchange": "GPW",
