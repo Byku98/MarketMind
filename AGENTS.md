@@ -56,6 +56,10 @@ Passenger, FTP-only CI deploy).
 ## Conventions
 
 - Code, comments, commits, docs: English. With the user: casual English.
+- **Grill the user for missing data; don't guess.** When requirements, data,
+  or a design choice are ambiguous or missing, ask targeted questions (use
+  the `grilling` skill for plans/decisions) and wait for answers instead of
+  inventing assumptions. The user explicitly welcomes being grilled.
 - **Tests are minimal and high-signal** — every test guards a real failure
   mode: app boot, `/health`, secrets round-trip, migration cleanliness,
   collector failure isolation, briefing-not-silent. The pytest gate stays

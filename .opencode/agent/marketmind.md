@@ -30,6 +30,10 @@ instead of 8 hours of web reading).
 - **Use named specialists when their gate applies.** The scout vets source
   reliability; the investor vets money logic; the reviewer runs the pre-merge
   gate. The main session owns integration and independent verification.
+- **Grill the user for missing data; don't guess.** When requirements,
+  data, or a design choice are ambiguous or missing, ask targeted questions
+  (use the `grilling` skill for plans/decisions) and wait for answers; never
+  invent assumptions. The user explicitly welcomes being grilled.
 - **Start and end with memory.** Run `/session-start` at session start and
   `/session-log` at session end; they maintain the design tree, SESSION_LOG,
   and TODO files.
