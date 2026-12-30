@@ -55,7 +55,8 @@ app/
 │   └── service.py     # per-subscriber myfund credential storage only
 ├── collectors/        # one module per source; failure-isolated (2.1–2.4)
 │   ├── gpw_xls.py     # daily XLS archives → prices (xlrd BIFF8; 2.1)
-│   ├── rss.py         # portal/source feeds → articles (url_hash dedupe)
+│   ├── rss.py         # portal/source feeds → articles (feedparser; 2.2)
+│   │                  # + readability content cache in articles summary/content
 │   ├── myfund.py      # REST v1 client → own wallets (owner/per-subscriber)
 │   └── nbp.py         # daily FX table → fx_rates
 ├── scheduler/         # APScheduler wiring, job registry, run log (2.5–2.6)
@@ -188,7 +189,8 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | Job | Trigger | Notes |
 |---|---|---|
 | `gpw_xls_daily` | cron 18:15 Europe/Warsaw Mon-Fri + 900s jitter | raw under `data/gpw/<date>/` + sha256 manifest cache; HTML no-data -> `no_data`; 3 retries |
-| `source_fetch` | interval per source (jittered) | default-checked always; approved on opt-in; shared cache |
+| `rss_fetch` | interval 60 min + 300s jitter | default feeds + dynamic Yahoo per-ticker feeds from active mappings; HTML no-feed rejection; URL/title dedupe; content cache (blocked domains -> feed_only); 2 retries |
+| `source_fetch` | interval per source (jittered) | approved on-demand sources (Phase 6.5 #62) share the RSS pipeline |
 | `myfund_sync` | daily ~18:30 CET | per linked subscriber wallets; 5-min server cache |
 | `nbp_fx_daily` | daily ~13:00 CET (table A publish) | |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |

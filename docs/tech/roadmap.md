@@ -106,11 +106,18 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       required (browser UAs get reset); scheduled `gpw_xls_daily` cron
       18:15 Europe/Warsaw Mon–Fri + 900s jitter. Implemented 2026-12-30 (#11);
       seed catalog `app/symbols/gpw_archive_seed.json` (571 GPW symbols).
-- [ ] **2.2 RSS pipeline** — fetchers per portal in `sources-shortlist.md`;
+- [x] **2.2 RSS pipeline** — fetchers per portal in `sources-shortlist.md`;
       encoding + CDN gotcha handling; dedupe: url_hash PK + title similarity
       within window; `published_at` vs `collected_at` stored separately;
       content fetch + text extraction (readability) with URL-hash cache;
       per-source parser isolation (one broken feed never blocks others).
+      Implemented 2026-12-30 (#12): verified URLs + browser UA for
+      CNBC/Yahoo; feedparser on raw bytes + HTML rejection; normalized URL
+      hash (strip utm/tsrc/feed_item_type) and composite hash for GPW
+      calendar; accent-insensitive title similarity 48h window; freshness
+      filter 14d; migration 0003 (`summary`, `content`, `content_status`,
+      `fetched_at`); blocked-domain feed-only fallback; `rss_fetch` hourly
+      + 300s jitter; dynamic Yahoo per-ticker feeds from active mappings.
 - [ ] **2.3 💰 myfund REST client** — ✅ VERIFIED LIVE 2026-11-30 (scout
       report + developer probe). REST v1: paths end `.php`, auth = `apiKey`
       URL query param (NOT header; redact from logs). Flow:
