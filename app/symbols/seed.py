@@ -1,35 +1,26 @@
 """Versioned seed catalog for the symbol registry (Phase 2.0).
 
-Initial seed is intentionally minimal: index containers known from the
-design. Equity/ETF symbols and their per-source mappings are populated from
-verified GPW archive output in #11 — never invented here.
+The GPW archive seed is generated from verified `archiwum-notowan` output
+(2026-12-29 snapshot) for stocks, indices, ETFs and bonds: canonical symbols
+(`GPW` exchange) plus exact `gpw_xls` mappings. The seed loader is
+idempotent and never overrides owner edits (`asset_class`, `active`).
+US large caps / other venues are added separately — never invented here.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 from app.symbols.registry import upsert_mapping, upsert_symbol
 
-SEED_SYMBOLS: tuple[dict[str, Any], ...] = (
-    {
-        "ticker": "WIG20",
-        "exchange": "GPW",
-        "name": "WIG20",
-        "asset_class": "index",
-        "currency": "PLN",
-    },
-    {
-        "ticker": "WIG80",
-        "exchange": "GPW",
-        "name": "WIG80",
-        "asset_class": "index",
-        "currency": "PLN",
-    },
-)
+_SEED_PATH = Path(__file__).with_name("gpw_archive_seed.json")
+_seed_data = json.loads(_SEED_PATH.read_text(encoding="utf-8"))
 
-SEED_MAPPINGS: tuple[dict[str, Any], ...] = ()
+SEED_SYMBOLS: tuple[dict[str, Any], ...] = tuple(_seed_data["symbols"])
+SEED_MAPPINGS: tuple[dict[str, Any], ...] = tuple(_seed_data["mappings"])
 
 SEED_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
     "symbols": SEED_SYMBOLS,
@@ -52,6 +43,16 @@ def seed_catalog(
     conn.execute("SAVEPOINT seed_catalog")
     try:
         for spec in symbols:
+            ticker = spec["ticker"].strip().upper()
+            exchange = spec["exchange"].strip().upper()
+            existing = conn.execute(
+                "SELECT id FROM symbols WHERE ticker = ? AND exchange = ?",
+                (ticker, exchange),
+            ).fetchone()
+            if existing is not None:
+                # Insert-only seed: never overwrite owner-edited fields on an
+                # existing symbol (name/currency/isin/asset_class/active).
+                continue
             upsert_symbol(
                 conn,
                 spec["ticker"],

@@ -17,7 +17,7 @@ from app.symbols.registry import (
     upsert_mapping,
     upsert_symbol,
 )
-from app.symbols.seed import SEED_SYMBOLS, seed_catalog
+from app.symbols.seed import seed_catalog
 
 
 def _conn(tmp_path: Path):
@@ -130,7 +130,13 @@ def test_seed_catalog_is_idempotent_and_preserves_owner_state(tmp_path):
     try:
         catalog = {
             "symbols": (
-                *SEED_SYMBOLS,
+                {
+                    "ticker": "WIG20",
+                    "exchange": "GPW",
+                    "name": "WIG20",
+                    "asset_class": "index",
+                    "currency": "PLN",
+                },
                 {
                     "ticker": "PKO",
                     "exchange": "GPW",
@@ -157,8 +163,12 @@ def test_seed_catalog_is_idempotent_and_preserves_owner_state(tmp_path):
 
         first = seed_catalog(conn, catalog)
         conn.commit()
-        # owner deactivates a symbol; a re-seed must not reactivate or retype it
-        conn.execute("UPDATE symbols SET active = 0 WHERE ticker = 'WIG20'")
+        # owner deactivates + retypes a symbol; a re-seed must not override
+        # owner-edited fields on an existing symbol
+        conn.execute(
+            "UPDATE symbols SET active = 0, asset_class = 'other', currency = 'USD' "
+            "WHERE ticker = 'WIG20'"
+        )
         second = seed_catalog(conn, catalog)
         conn.commit()
 
@@ -168,9 +178,9 @@ def test_seed_catalog_is_idempotent_and_preserves_owner_state(tmp_path):
         )
         assert conn.execute("SELECT COUNT(*) FROM symbol_mappings").fetchone()[0] == 2
         row = conn.execute(
-            "SELECT active, asset_class FROM symbols WHERE ticker = 'WIG20'"
+            "SELECT active, asset_class, currency FROM symbols WHERE ticker = 'WIG20'"
         ).fetchone()
-        assert (row["active"], row["asset_class"]) == (0, "index")
+        assert (row["active"], row["asset_class"], row["currency"]) == (0, "other", "USD")
         pko = resolve_symbol(conn, "gpw_xls", "PKO")
         assert pko is not None
         assert mapping_for(conn, pko, "yahoo_rss") == "PKO.WA"

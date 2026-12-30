@@ -31,8 +31,10 @@ strefainwestorow.pl. Known-bad: stockwatch.pl (no feed, bot-blocks).
 
 **Add (scout verdict ✅):**
 - `gpw.pl/rss_komunikaty_prasowe` — official exchange announcements, zero dedupe overlap
-- `gpw.pl/rss-kalendarium-zdarzen` — market events + per-ETF composition changes
-  (feeds the dynamic-composition invariant)
+- `gpw.pl/rss-kalendarium-zdarzen` — market events + ETF unit-count changes
+  ("Zmiana liczby instrumentów w obrocie" — units in circulation, NOT
+  underlying-basket composition; corrected by scout 2026-12-30) — feeds the
+  dynamic-composition invariant
 - `comparic.pl/feed/` — PL macro/FX/rates gap-filler (filter crypto noise)
 - CNBC `id/100003114` (top) + `id/20910258` (markets) — US mega-cap/index/Fed/CPI
 - Yahoo per-ticker feeds `feeds.finance.yahoo.com/rss/2.0/headline?s=<TICKER>` —

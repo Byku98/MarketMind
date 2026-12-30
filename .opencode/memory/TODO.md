@@ -29,6 +29,11 @@ criteria; this file lists issue numbers and current state. Project board:
   pattern): work happens on sub-issues; the parent tracks phase progress and
   its sub-issues progress field. Every issue (umbrellas AND sub-issues) is a
   board item; GitHub nests sub-issue rows under their umbrella row.
+- Dependency changes need a manual `pip install -r requirements.txt` in the
+  DirectAdmin app virtualenv before restarting the app. **Pending next
+  release:** `xlrd>=2.0.2` added by #11 (GPW archive parser); install before
+  the next tag's restart — tracked in #24. Release smoke matches the served
+  version so a missing module is caught, but prod is down until pip runs.
 - Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
   prefix is reserved for priority labels (`P1`/`P2`/`P3`).
 - No admin panel/admin login (ADR 0008): operator tokens, LLMs, models, MCPs,
@@ -51,8 +56,8 @@ criteria; this file lists issue numbers and current state. Project board:
 - [ ] #1 — Domain glossary (docs, P1; backlog) — sub of #53
 - [ ] #50 — Collectors umbrella (enhancement, P1; backlog) — sub-issues
       #10–#16 (roadmap 2.0–2.6; #13 carries the 💰 investor gate); done
-      2026-12-30: #10 design, #79 registry schema+loader, #15 scheduler+run log
-- [ ] #11 — GPW archive collector (enhancement, P1; backlog) — sub of #50
+      2026-12-30: #10 design, #79 registry schema+loader, #15 scheduler+run log,
+      #11 GPW archive collector
 - [ ] #12 — RSS pipeline (enhancement, P1; backlog) — sub of #50
 - [ ] #13 — myfund REST client (enhancement, P1; backlog) — sub of #50
 - [ ] #14 — NBP collector (enhancement, P2; backlog) — sub of #50
@@ -121,6 +126,8 @@ criteria; this file lists issue numbers and current state. Project board:
 - [x] #79 — Phase 2.0a Symbol registry migration + loader (Done 2026-12-30;
       `0002_symbol_registry.sql`, `app/symbols/`; docs/tech/symbol-registry.md)
 - [x] #15 — Phase 2.5 Scheduler + run log (Done 2026-12-30; `app/scheduler/`)
+- [x] #11 — Phase 2.1 GPW archive collector (Done 2026-12-30;
+      `app/collectors/gpw_xls.py`, xlrd, seed catalog)
 - [x] #10 — Phase 2.0 Symbol registry design (Done 2026-12-30)
 - [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
       2026-12-30, `/health` green

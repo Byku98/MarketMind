@@ -54,7 +54,7 @@ app/
 │   ├── crypto.py      # Fernet/AES-GCM; master key from SECRET_MASTER_KEY
 │   └── service.py     # per-subscriber myfund credential storage only
 ├── collectors/        # one module per source; failure-isolated (2.1–2.4)
-│   ├── gpw_xls.py     # daily XLS archives → prices
+│   ├── gpw_xls.py     # daily XLS archives → prices (xlrd BIFF8; 2.1)
 │   ├── rss.py         # portal/source feeds → articles (url_hash dedupe)
 │   ├── myfund.py      # REST v1 client → own wallets (owner/per-subscriber)
 │   └── nbp.py         # daily FX table → fx_rates
@@ -187,7 +187,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 
 | Job | Trigger | Notes |
 |---|---|---|
-| `gpw_xls_daily` | cron ~17:40 CET Mon–Fri | per-file checksum; holiday-aware |
+| `gpw_xls_daily` | cron 18:15 Europe/Warsaw Mon-Fri + 900s jitter | raw under `data/gpw/<date>/` + sha256 manifest cache; HTML no-data -> `no_data`; 3 retries |
 | `source_fetch` | interval per source (jittered) | default-checked always; approved on opt-in; shared cache |
 | `myfund_sync` | daily ~18:30 CET | per linked subscriber wallets; 5-min server cache |
 | `nbp_fx_daily` | daily ~13:00 CET (table A publish) | |
@@ -195,7 +195,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
 | `stale_source_check` | daily | no data N days → flag + briefing note |
 
-Registry = declarative table in `scheduler/` (`JOB_REGISTRY` of `JobSpec`:
+Registry = declarative `default_jobs()` in `scheduler/jobs.py` (`JobSpec`:
 cron/interval trigger + jitter + retry/backoff); each run inserts a
 `job_runs` row as `running` at start and finalizes it as `ok` / `partial` /
 `failed` with counts, error and duration. One collector's exception never

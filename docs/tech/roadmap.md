@@ -97,10 +97,15 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       (Phase 6.2/6.5) over an owner-curated catalog; feeds 🔍 per-ticker Yahoo
       URL generation. Design agreed + schema/loader landed 2026-12-30 (#10,
       #79; `docs/tech/symbol-registry.md`); seed expands from #11 output.
-- [ ] **2.1 GPW archive collector** — daily XLS downloads (akcje, indeksy,
-      ETF, obligacje) after market close (~17:30 CET); parse (openpyxl) →
-      `prices`; raw XLS archived under `data/gpw/` for re-parse; handle
-      holiday/no-session days; checksum to skip re-downloads.
+- [x] **2.1 GPW archive collector** — daily XLS downloads (akcje, indeksy,
+      ETF, obligacje) after market close (~17:30 CET); parse (xlrd — legacy
+      BIFF8 `.xls`, verified 2026-12-30; NOT openpyxl) → `prices`; raw XLS
+      archived under `data/gpw/<date>/` with sha256 manifest for re-parse and
+      skip-re-download; HTML no-data response (weekend/holiday/not-yet-
+      published) recorded as `no_data`, not a failure; plain non-browser UA
+      required (browser UAs get reset); scheduled `gpw_xls_daily` cron
+      18:15 Europe/Warsaw Mon–Fri + 900s jitter. Implemented 2026-12-30 (#11);
+      seed catalog `app/symbols/gpw_archive_seed.json` (571 GPW symbols).
 - [ ] **2.2 RSS pipeline** — fetchers per portal in `sources-shortlist.md`;
       encoding + CDN gotcha handling; dedupe: url_hash PK + title similarity
       within window; `published_at` vs `collected_at` stored separately;

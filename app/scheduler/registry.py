@@ -43,8 +43,3 @@ def build_trigger(spec: JobSpec, *, timezone: str = DEFAULT_TIMEZONE) -> CronTri
     if spec.trigger == "interval":
         return IntervalTrigger(**kwargs)
     raise ValueError(f"unknown trigger type: {spec.trigger!r}")
-
-
-# Populated by collector/orchestration issues (2.1-2.6). Empty until a
-# collector registers its JobSpec.
-JOB_REGISTRY: dict[str, JobSpec] = {}
