@@ -28,7 +28,7 @@ Non-goals for 2.0: fetching data (2.1–2.4), subscriber subscriptions
 | `asset_class` | TEXT NOT NULL DEFAULT `'stock'` | `stock` \| `etf` \| `index` \| `bond` \| `other` |
 | `currency` | TEXT | trading currency (`PLN`, `USD`, …) |
 | `isin` | TEXT | optional, unique when present |
-| `updated_at` | TEXT NOT NULL | last registry edit (ISO-8601 UTC) |
+| `updated_at` | TEXT | last registry edit (ISO-8601 UTC); set by registry loader |
 
 Identity key stays `UNIQUE (ticker, exchange)`:
 
