@@ -29,6 +29,11 @@ criteria; this file lists issue numbers and current state. Project board:
   pattern): work happens on sub-issues; the parent tracks phase progress and
   its sub-issues progress field. Every issue (umbrellas AND sub-issues) is a
   board item; GitHub nests sub-issue rows under their umbrella row.
+- Dependency changes need a manual `pip install -r requirements.txt` in the
+  DirectAdmin app virtualenv before restarting the app. **Pending next
+  release:** `xlrd>=2.0.2` added by #11 (GPW archive parser); install before
+  the next tag's restart — tracked in #24. Release smoke matches the served
+  version so a missing module is caught, but prod is down until pip runs.
 - Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
   prefix is reserved for priority labels (`P1`/`P2`/`P3`).
 - No admin panel/admin login (ADR 0008): operator tokens, LLMs, models, MCPs,

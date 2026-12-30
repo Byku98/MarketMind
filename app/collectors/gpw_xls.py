@@ -128,9 +128,7 @@ def fetch_archive_xls(
 
 
 def _number_text(value: Any) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, bool):
+    if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
         if isinstance(value, float) and value != value:  # NaN
@@ -178,6 +176,11 @@ def parse_gpw_xls(data: bytes) -> list[GpwPriceRow]:
     return rows
 
 
+def _cache_paths(data_dir: Path, day: date, category: str) -> tuple[Path, Path]:
+    folder = Path(data_dir) / "gpw" / day.isoformat()
+    return folder / f"{category}.xls", folder / "checksums.json"
+
+
 def _read_manifest(path: Path) -> dict[str, str]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -193,52 +196,49 @@ def _write_manifest(path: Path, data: dict[str, str]) -> None:
     tmp.replace(path)
 
 
-def _load_or_fetch(
-    category: str,
-    day: date,
-    data_dir: Path,
-    *,
-    client: httpx.Client | None,
-    force: bool,
-    fetcher: Callable[..., bytes | None],
-) -> tuple[bytes | None, str | None, bool]:
-    folder = Path(data_dir) / "gpw" / day.isoformat()
-    raw_path = folder / f"{category}.xls"
-    manifest_path = folder / "checksums.json"
+def _drop_cache(raw_path: Path, manifest_path: Path, category: str) -> None:
+    if raw_path.exists():
+        raw_path.unlink()
     manifest = _read_manifest(manifest_path)
+    if category in manifest:
+        manifest.pop(category)
+        _write_manifest(manifest_path, manifest)
 
-    if raw_path.exists() and not force:
-        raw = raw_path.read_bytes()
-        digest = hashlib.sha256(raw).hexdigest()
-        known = manifest.get(category)
-        if known is None or known == digest:
-            if known is None:
-                manifest[category] = digest
-                _write_manifest(manifest_path, manifest)
-            return raw, digest, True
 
-    fetched = fetcher(category, day, client=client)
-    if fetched is None:
-        return None, None, False
-    if not fetched.startswith(OLE2_MAGIC):
-        raise GpwArchiveFormatError(f"GPW {category} response is not an OLE2 XLS")
-    digest = hashlib.sha256(fetched).hexdigest()
-    folder.mkdir(parents=True, exist_ok=True)
+def _read_cached(
+    raw_path: Path, manifest: dict[str, str], category: str
+) -> tuple[bytes, str] | None:
+    if not raw_path.exists():
+        return None
+    raw = raw_path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    known = manifest.get(category)
+    if known is not None and known != digest:
+        return None
+    return raw, digest
+
+
+def _write_cache(raw_path: Path, manifest_path: Path, category: str, raw: bytes) -> str:
+    digest = hashlib.sha256(raw).hexdigest()
+    raw_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = raw_path.with_suffix(".xls.tmp")
-    tmp_path.write_bytes(fetched)
+    tmp_path.write_bytes(raw)
     tmp_path.replace(raw_path)
+    manifest = _read_manifest(manifest_path)
     manifest[category] = digest
     _write_manifest(manifest_path, manifest)
-    return fetched, digest, False
+    return digest
 
 
-def _store_prices(conn: sqlite3.Connection, rows: Sequence[GpwPriceRow]) -> tuple[int, int]:
+def _store_prices(
+    conn: sqlite3.Connection, rows: Sequence[GpwPriceRow]
+) -> tuple[int, int, list[str]]:
     stored = 0
-    unmapped = 0
+    unmapped: list[str] = []
     for row in rows:
         symbol_id = resolve_symbol(conn, SOURCE, row.ticker)
         if symbol_id is None:
-            unmapped += 1
+            unmapped.append(row.ticker)
             continue
         symbol = conn.execute(
             "SELECT ticker, exchange FROM symbols WHERE id = ?", (symbol_id,)
@@ -260,7 +260,7 @@ def _store_prices(conn: sqlite3.Connection, rows: Sequence[GpwPriceRow]) -> tupl
             ),
         )
         stored += 1
-    return stored, unmapped
+    return stored, len(unmapped), sorted(set(unmapped))[:10]
 
 
 def collect_gpw_archive(
@@ -278,48 +278,77 @@ def collect_gpw_archive(
 
     Raw XLS files land under ``<data_dir>/gpw/<YYYY-MM-DD>/<category>.xls``
     with a per-date sha256 manifest; an existing verified file skips the
-    download. Re-running the same day upserts prices (no duplicates).
-    An HTML no-data response is recorded as ``no_data`` (not a failure).
+    download. Raw files are only cached **after** parsing succeeds, and a
+    corrupt/unparseable cache entry is dropped and re-fetched. Re-running the
+    same day upserts prices (no duplicates). An HTML no-data response is
+    recorded as ``no_data`` (not an exception); all-no-data yields
+    ``partial`` status.
     """
     counts: dict[str, Any] = {"date": day.isoformat(), "categories": {}, "totals": {}}
-    prepared: list[tuple[str, list[GpwPriceRow], str | None, bool]] = []
+    prepared: list[tuple[str, list[GpwPriceRow], str, bool]] = []
     for category in categories:
-        raw, digest, cached = _load_or_fetch(
-            category,
-            day,
-            data_dir,
-            client=client,
-            force=force,
-            fetcher=fetcher,
-        )
-        if raw is None:
-            counts["categories"][category] = {"no_data": True, "cached": False}
-            continue
-        rows = parser(raw)
+        raw_path, manifest_path = _cache_paths(data_dir, day, category)
+        manifest = _read_manifest(manifest_path)
+        rows: list[GpwPriceRow] | None = None
+        digest: str | None = None
+        cached = False
+
+        if not force:
+            cached_pair = _read_cached(raw_path, manifest, category)
+            if cached_pair is not None:
+                raw, cached_digest = cached_pair
+                try:
+                    rows = parser(raw)
+                except Exception:  # noqa: BLE001 - poisoned cache: drop and refetch
+                    _drop_cache(raw_path, manifest_path, category)
+                else:
+                    digest = cached_digest
+                    cached = True
+                    if manifest.get(category) != digest:
+                        manifest = _read_manifest(manifest_path)
+                        manifest[category] = digest
+                        _write_manifest(manifest_path, manifest)
+
+        if rows is None:
+            fetched = fetcher(category, day, client=client)
+            if fetched is None:
+                _drop_cache(raw_path, manifest_path, category)
+                counts["categories"][category] = {"no_data": True, "cached": False}
+                continue
+            if not fetched.startswith(OLE2_MAGIC):
+                raise GpwArchiveFormatError(f"GPW {category} response is not an OLE2 XLS")
+            rows = parser(fetched)  # parse BEFORE caching; failures never poison cache
+            digest = _write_cache(raw_path, manifest_path, category, fetched)
+
+        assert digest is not None
         prepared.append((category, rows, digest, cached))
 
     total_stored = 0
     total_unmapped = 0
+    unmapped_sample: list[str] = []
     for category, rows, digest, cached in prepared:
-        stored, unmapped = _store_prices(conn, rows)
+        stored, unmapped, sample = _store_prices(conn, rows)
         total_stored += stored
         total_unmapped += unmapped
+        unmapped_sample.extend(sample)
         counts["categories"][category] = {
             "rows": len(rows),
             "stored": stored,
             "unmapped": unmapped,
+            "unmapped_sample": sample,
             "cached": cached,
             "sha256": digest,
         }
+    no_data = [cat for cat, detail in counts["categories"].items() if detail.get("no_data")]
     counts["totals"] = {
         "rows": sum(int(c.get("rows", 0)) for c in counts["categories"].values()),
         "stored": total_stored,
         "unmapped": total_unmapped,
-        "no_data": [
-            cat for cat, detail in counts["categories"].items() if detail.get("no_data")
-        ],
+        "unmapped_sample": sorted(set(unmapped_sample))[:10],
+        "no_data": no_data,
     }
-    return JobOutcome(counts=counts, status="ok")
+    status = "partial" if total_stored == 0 and no_data else "ok"
+    return JobOutcome(counts=counts, status=status)
 
 
 def collect_gpw_daily_job(conn: sqlite3.Connection) -> JobOutcome:

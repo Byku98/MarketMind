@@ -4,6 +4,8 @@ price upsert idempotency, unmapped skip, default job registration."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import date
 from pathlib import Path
 
@@ -195,7 +197,13 @@ def test_collect_archives_raw_skips_download_and_upserts_prices(tmp_path):
         assert outcome.counts["categories"]["akcje"]["stored"] == 1
         assert outcome.counts["categories"]["akcje"]["unmapped"] == 1
         assert outcome.counts["categories"]["akcje"]["cached"] is False
-        assert outcome.counts["totals"] == {"rows": 3, "stored": 2, "unmapped": 1, "no_data": []}
+        assert outcome.counts["totals"] == {
+            "rows": 3,
+            "stored": 2,
+            "unmapped": 1,
+            "unmapped_sample": ["UNKNOWN"],
+            "no_data": [],
+        }
         assert calls == ["akcje", "etf"]
         archive = data_dir / "gpw" / "2026-12-29"
         assert (archive / "akcje.xls").read_bytes() == gpw_xls.OLE2_MAGIC + b"akcje"
@@ -226,6 +234,83 @@ def test_collect_archives_raw_skips_download_and_upserts_prices(tmp_path):
         conn.close()
 
 
+def test_corrupt_or_mismatched_cache_is_refetched_and_bad_parse_not_cached(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        seed_catalog(
+            conn,
+            {
+                "symbols": (
+                    {"ticker": "PKOBP", "exchange": "GPW", "asset_class": "stock", "currency": "PLN"},
+                ),
+                "mappings": (
+                    {"ticker": "PKOBP", "exchange": "GPW", "source": "gpw_xls", "source_symbol": "PKOBP"},
+                ),
+            },
+        )
+        conn.commit()
+        data_dir = tmp_path / "data"
+        calls: list[str] = []
+
+        def fetcher(category, day, client=None):
+            calls.append(category)
+            return gpw_xls.OLE2_MAGIC + b"good"
+
+        def parser(raw):
+            if raw.endswith(b"bad"):
+                raise gpw_xls.GpwArchiveFormatError("cannot open GPW XLS: corrupt")
+            return [gpw_xls.GpwPriceRow("PKOBP", "2026-12-29", "55.2", "PLN")]
+
+        collect = lambda: gpw_xls.collect_gpw_archive(  # noqa: E731
+            conn,
+            date(2026, 12, 29),
+            data_dir=data_dir,
+            fetcher=fetcher,
+            parser=parser,
+            categories=("akcje",),
+        )
+
+        first = collect()
+        assert first.counts["categories"]["akcje"]["cached"] is False
+        assert calls == ["akcje"]
+
+        # manifest hash mismatch -> re-fetch
+        archive = data_dir / "gpw" / "2026-12-29"
+        manifest_path = archive / "checksums.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["akcje"] = "0" * 64
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        second = collect()
+        assert second.counts["categories"]["akcje"]["cached"] is False
+        assert calls == ["akcje", "akcje"]
+
+        # poisoned cache (parse fails even with matching manifest) -> drop + re-fetch
+        poisoned = gpw_xls.OLE2_MAGIC + b"bad"
+        (archive / "akcje.xls").write_bytes(poisoned)
+        manifest = {"akcje": hashlib.sha256(poisoned).hexdigest()}
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        third = collect()
+        assert third.counts["categories"]["akcje"]["cached"] is False
+        assert calls == ["akcje", "akcje", "akcje"]
+        assert (archive / "akcje.xls").read_bytes() == gpw_xls.OLE2_MAGIC + b"good"
+
+        # a fresh parse failure must not leave a cache entry behind
+        bad_dir = tmp_path / "bad-data"
+        with pytest.raises(gpw_xls.GpwArchiveFormatError, match="corrupt"):
+            gpw_xls.collect_gpw_archive(
+                conn,
+                date(2026, 12, 29),
+                data_dir=bad_dir,
+                fetcher=lambda category, day, client=None: gpw_xls.OLE2_MAGIC + b"bad",
+                parser=parser,
+                categories=("akcje",),
+            )
+        assert not (bad_dir / "gpw" / "2026-12-29" / "akcje.xls").exists()
+        assert not (bad_dir / "gpw" / "2026-12-29" / "checksums.json").exists()
+    finally:
+        conn.close()
+
+
 def test_collect_records_no_data_without_failing_or_writing_files(tmp_path):
     conn = _conn(tmp_path)
     try:
@@ -243,7 +328,7 @@ def test_collect_records_no_data_without_failing_or_writing_files(tmp_path):
             fetcher=no_data_fetcher,
             categories=("akcje", "indeksy"),
         )
-        assert outcome.status == "ok"
+        assert outcome.status == "partial"
         assert outcome.counts["totals"]["no_data"] == ["akcje", "indeksy"]
         assert outcome.counts["categories"]["akcje"] == {"no_data": True, "cached": False}
         assert calls == ["akcje", "indeksy"]
@@ -272,6 +357,12 @@ def test_default_seed_catalog_loads_gpw_archive_symbols_and_mappings(tmp_path):
         )
         assert resolve_symbol(conn, "gpw_xls", "WIG20") is not None
         assert resolve_symbol(conn, "gpw_xls", "NOT_A_GPW_TICKER") is None
+        cee = resolve_symbol(conn, "gpw_xls", "CEEplus")
+        assert cee is not None
+        assert (
+            conn.execute("SELECT ticker FROM symbols WHERE id = ?", (cee,)).fetchone()["ticker"]
+            == "CEEPLUS"
+        )
     finally:
         conn.close()
 
@@ -280,6 +371,11 @@ def test_default_jobs_schedules_gpw_daily_cron():
     jobs = default_jobs()
     assert set(jobs) == {"gpw_xls_daily"}
     spec = jobs["gpw_xls_daily"]
+    assert spec.func is gpw_xls.collect_gpw_daily_job
     trigger = build_trigger(spec)
     assert trigger.jitter == 900
     assert str(trigger.timezone) == "Europe/Warsaw"
+    fields = {field.name: str(field) for field in trigger.fields}
+    assert fields["hour"] == "18"
+    assert fields["minute"] == "15"
+    assert fields["day_of_week"] == "mon-fri"

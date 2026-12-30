@@ -43,6 +43,16 @@ def seed_catalog(
     conn.execute("SAVEPOINT seed_catalog")
     try:
         for spec in symbols:
+            ticker = spec["ticker"].strip().upper()
+            exchange = spec["exchange"].strip().upper()
+            existing = conn.execute(
+                "SELECT id FROM symbols WHERE ticker = ? AND exchange = ?",
+                (ticker, exchange),
+            ).fetchone()
+            if existing is not None:
+                # Insert-only seed: never overwrite owner-edited fields on an
+                # existing symbol (name/currency/isin/asset_class/active).
+                continue
             upsert_symbol(
                 conn,
                 spec["ticker"],

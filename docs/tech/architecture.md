@@ -187,7 +187,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 
 | Job | Trigger | Notes |
 |---|---|---|
-| `gpw_xls_daily` | cron ~17:40 CET Mon–Fri | per-file checksum; holiday-aware |
+| `gpw_xls_daily` | cron 18:15 Europe/Warsaw Mon-Fri + 900s jitter | raw under `data/gpw/<date>/` + sha256 manifest cache; HTML no-data -> `no_data`; 3 retries |
 | `source_fetch` | interval per source (jittered) | default-checked always; approved on opt-in; shared cache |
 | `myfund_sync` | daily ~18:30 CET | per linked subscriber wallets; 5-min server cache |
 | `nbp_fx_daily` | daily ~13:00 CET (table A publish) | |
