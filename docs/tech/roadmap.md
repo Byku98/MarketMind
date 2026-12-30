@@ -125,7 +125,8 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       `getPortfel.php?portfel=<exact name>&format=json` full scope daily
       snapshot (JSON response; `tickers` keyed dict; prices embedded) /
       `scope=portfel` for cheap triage (summary only, no top-level status);
-      5-min server cache (poll floor); HTTP 200 even on logical errors —
+      myfund server caches 5 min (client adds no cache; poll floor not
+      enforced in 2.3); HTTP 200 even on logical errors —
       branch on `status.code`; numbers arrive as hostile strings
       (+-prefixed, `&nbsp;`). Own wallets only — public portfolios NOT
       reachable (only path: user subscribes in-app, untested → #46/#64).
@@ -137,7 +138,8 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       before it feeds suggestions (Phase 3 gate).
       Implemented 2026-12-30 (#13): `MyFundClient`, key redaction, hostile
       number normalization, `sync_myfund` portfolios/holdings snapshots
-      (per-wallet savepoints, per-portfolio/as_of replace = idempotent),
+      (fetch-first then one transaction + per-wallet savepoints; one Warsaw-
+      today `as_of` per portfolio sync, replace snapshot = idempotent),
       `myfund_sync` cron 18:30 Europe/Warsaw + 300s jitter, 3 retries.
       Live probe: 6 wallets / 13 holdings / 0 errors.
 - [ ] **2.4 NBP collector** — daily FX table (A), reference rates; into

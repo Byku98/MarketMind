@@ -15,6 +15,7 @@ from app.db.connection import connect
 from app.db.migrate import apply_migrations
 from app.scheduler.jobs import default_jobs
 from app.scheduler.registry import build_trigger
+from app.scheduler.runner import run_job
 
 
 def _conn(tmp_path: Path):
@@ -127,7 +128,7 @@ def test_sync_myfund_stores_holdings_snapshots_idempotently(tmp_path):
                     "tickers": {
                         "0": {
                             "tickerClear": "PKO",
-                            "data": "2026-12-30",
+                            "data": "2026-12-29",
                             "liczbaJednostek": "10",
                             "cenaZakupu": "55.5",
                             "walutaWaloru": "PLN",
@@ -142,7 +143,7 @@ def test_sync_myfund_stores_holdings_snapshots_idempotently(tmp_path):
                         },
                     },
                 },
-                "W2": {"portfel": {"waluta": "PLN"}, "tickers": {}},
+                "W2": {"status": {"code": "0"}, "portfel": {"waluta": "PLN"}, "tickers": {}},
             }
         )
 
@@ -198,10 +199,21 @@ def test_sync_myfund_partial_wallet_failure_is_isolated(tmp_path):
         fake = _FakeClient(
             {
                 "W1": {
+                    "status": {"code": "0"},
                     "portfel": {"waluta": "PLN"},
-                    "tickers": {"0": {"tickerClear": "PKO", "data": "2026-12-30", "liczbaJednostek": "1"}},
+                    "tickers": {
+                        "0": {
+                            "tickerClear": "PKO",
+                            "data": "2026-12-30",
+                            "liczbaJednostek": "1",
+                        }
+                    },
                 },
-                "W2": {"portfel": {"waluta": "PLN"}, "tickers": {}},
+                "W2": {
+                    "status": {"code": "0"},
+                    "portfel": {"waluta": "PLN"},
+                    "tickers": {},
+                },
             },
             fail_on="W2",
         )
@@ -209,8 +221,13 @@ def test_sync_myfund_partial_wallet_failure_is_isolated(tmp_path):
         conn.commit()
         assert outcome.status == "partial"
         assert outcome.counts["totals"] == {"portfolios": 1, "holdings": 1, "failed": 1}
-        assert outcome.counts["wallets"]["W2"]["error"].startswith("MyFundError: mock wallet failure")
+        assert outcome.counts["wallets"]["W2"]["error"].startswith(
+            "MyFundError: mock wallet failure"
+        )
         assert conn.execute("SELECT COUNT(*) FROM holdings").fetchone()[0] == 1
+        assert conn.execute(
+            "SELECT COUNT(*) FROM portfolios WHERE name = 'W2'"
+        ).fetchone()[0] == 0
     finally:
         conn.close()
 
@@ -224,6 +241,149 @@ def test_sync_myfund_all_wallets_failing_raises(tmp_path):
 
         with pytest.raises(myfund.MyFundError, match="all 2 myfund wallets failed"):
             myfund.sync_myfund(conn, client=AllFail({"W1": {}, "W2": {}}))
+    finally:
+        conn.close()
+
+
+def test_sync_as_of_is_per_sync_and_preserves_previous_snapshots(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        day1 = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
+        day2 = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+
+        def portfolio(units: str) -> dict:
+            return {
+                "status": {"code": "0"},
+                "portfel": {"waluta": "PLN"},
+                "tickers": {
+                    "0": {
+                        "tickerClear": "PKO",
+                        "data": "2026-12-29",  # stale quote date must not pick as_of
+                        "liczbaJednostek": units,
+                        "cenaZakupu": "55.5",
+                        "walutaWaloru": "PLN",
+                    }
+                },
+            }
+
+        fake = _FakeClient({"W1": portfolio("10")})
+        first = myfund.sync_myfund(conn, client=fake, now=day1)
+        conn.commit()
+        assert first.counts["wallets"]["W1"]["as_of"] == "2026-12-29"
+
+        fake.portfolios["W1"] = portfolio("11")
+        second = myfund.sync_myfund(conn, client=fake, now=day2)
+        conn.commit()
+        assert second.counts["wallets"]["W1"]["as_of"] == "2026-12-30"
+
+        rows = conn.execute(
+            "SELECT as_of, units, raw_json FROM holdings ORDER BY as_of"
+        ).fetchall()
+        assert [(r["as_of"], r["units"]) for r in rows] == [
+            ("2026-12-29", "10"),
+            ("2026-12-30", "11"),
+        ]
+        assert '"data":"2026-12-29"' in rows[1]["raw_json"]
+
+        # Re-running day2 replaces only the day2 snapshot (idempotent).
+        third = myfund.sync_myfund(conn, client=fake, now=day2)
+        conn.commit()
+        assert third.counts["totals"]["holdings"] == 1
+        assert conn.execute("SELECT COUNT(*) FROM holdings").fetchone()[0] == 2
+    finally:
+        conn.close()
+
+
+def test_missing_status_or_tickers_preserves_prior_snapshot(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        day1 = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
+        day2 = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+        good = {
+            "status": {"code": "0"},
+            "portfel": {"waluta": "PLN"},
+            "tickers": {"0": {"tickerClear": "PKO", "liczbaJednostek": "10"}},
+        }
+        fake = _FakeClient({"W1": good, "W2": good})
+        myfund.sync_myfund(conn, client=fake, now=day1)
+        conn.commit()
+        assert conn.execute("SELECT COUNT(*) FROM holdings").fetchone()[0] == 2
+
+        fake.portfolios["W1"] = good
+        fake.portfolios["W2"] = {"portfel": {"waluta": "PLN"}, "tickers": {}}  # no status
+        outcome = myfund.sync_myfund(conn, client=fake, now=day2)
+        conn.commit()
+        assert outcome.status == "partial"
+        assert outcome.counts["wallets"]["W2"]["holdings"] == 0
+        assert "MyFundApiError" in outcome.counts["wallets"]["W2"]["error"]
+        # W2's old snapshot remains; W1 got a fresh day2 snapshot.
+        assert (
+            conn.execute("SELECT COUNT(*) FROM holdings WHERE as_of = '2026-12-29'").fetchone()[0]
+            == 2
+        )
+        assert (
+            conn.execute("SELECT COUNT(*) FROM holdings WHERE as_of = '2026-12-30'").fetchone()[0]
+            == 1
+        )
+
+        fake.portfolios["W2"] = {"status": {"code": "0"}, "portfel": {"waluta": "PLN"}}
+        outcome2 = myfund.sync_myfund(conn, client=fake, now=day2)
+        conn.commit()
+        assert outcome2.status == "partial"
+        assert "missing tickers" in outcome2.counts["wallets"]["W2"]["error"]
+        assert conn.execute(
+            "SELECT COUNT(*) FROM holdings WHERE as_of = '2026-12-30'"
+        ).fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+def test_job_runs_redact_api_key_from_counts_and_errors(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+
+        class LeakyFail(_FakeClient):
+            def get_portfolio(self, name: str, *, scope: str | None = None) -> dict:
+                if name == "W2":
+                    raise myfund.MyFundError("failed with apiKey=SECRET123 in URL")
+                return self.portfolios[name]
+
+        good = {
+            "status": {"code": "0"},
+            "portfel": {"waluta": "PLN"},
+            "tickers": {"0": {"tickerClear": "PKO", "liczbaJednostek": "1"}},
+        }
+        fake = LeakyFail({"W1": good, "W2": good})
+        run_id = run_job(
+            conn,
+            "myfund_sync",
+            lambda c: myfund.sync_myfund(c, client=fake, now=now),
+        )
+        row = conn.execute("SELECT * FROM job_runs WHERE id = ?", (run_id,)).fetchone()
+        assert row["status"] == "partial"
+        assert "SECRET123" not in row["counts_json"]
+        assert "apiKey=***" in row["counts_json"]
+
+        # runner also scrubs any job counts that happen to contain apiKey=
+        run2 = run_job(conn, "scrub_job", lambda c: {"note": "apiKey=SECRET999"})
+        row2 = conn.execute("SELECT * FROM job_runs WHERE id = ?", (run2,)).fetchone()
+        assert "SECRET999" not in row2["counts_json"]
+        assert "apiKey=***" in row2["counts_json"]
+    finally:
+        conn.close()
+
+
+def test_collect_myfund_job_missing_key_fails_fast(tmp_path, monkeypatch):
+    conn = _conn(tmp_path)
+    try:
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(
+            myfund, "load_settings", lambda: SimpleNamespace(myfund_api_key=None)
+        )
+        with pytest.raises(myfund.MyFundError, match="MYFUND_API_KEY is not configured"):
+            myfund.collect_myfund_job(conn)
     finally:
         conn.close()
 

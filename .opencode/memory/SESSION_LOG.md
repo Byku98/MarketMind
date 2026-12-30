@@ -15,20 +15,31 @@ Format per entry:
 **Done:** Phase 2.3 (#13) implemented on `feat/myfund-rest-client` → PR #85:
 - `app/collectors/myfund.py` — `MyFundClient` (apiKey query param +
   `format=json`; `getPortfele.php` wallet discovery; `getPortfel.php`
-  `portfel=<exact name>` full snapshot + `scope=portfel` summary; logical
-  `status.code` errors; key never in error messages) and `sync_myfund`
-  storing `portfolios` + `holdings` snapshots (`tickerClear`, units from
-  `liczbaJednostek`, avg_cost from `cenaZakupu`, currency `walutaWaloru`,
-  `as_of` from ticker `data`/Warsaw today, full ticker in `raw_json`).
-  Snapshots replace per portfolio/as_of (idempotent re-run); per-wallet
-  SAVEPOINT isolation (partial/all-failed); `parse_myfund_number` handles
-  `+`, `&nbsp;`, spaces, comma/dot formats; `collect_myfund_job` reads
-  `MYFUND_API_KEY` via `load_settings()`.
+  `portfel=<exact name>` full snapshot (requires status.code=="0" and
+  `tickers` key) + `scope=portfel` summary; logical `status.code` errors;
+  key never in error messages) and `sync_myfund` storing `portfolios` +
+  `holdings` snapshots (`tickerClear`, units from `liczbaJednostek`,
+  avg_cost from `cenaZakupu`, currency `walutaWaloru`, one `as_of` per
+  portfolio sync = Warsaw today; per-ticker `data` stays in `raw_json`, full
+  ticker in `raw_json`). Network fetches happen first, then one transaction
+  with per-wallet SAVEPOINTs (caller/runner commits; partial/all-failed
+  status); snapshots replace per portfolio + sync `as_of` (idempotent).
+  `parse_myfund_number` handles `+`, `&nbsp;`, spaces, comma/dot formats;
+  error text scrubbed (`_safe_error`) before counts; `collect_myfund_job`
+  reads `MYFUND_API_KEY` via `load_settings()`.
 - `app/scheduler/jobs.py` — `myfund_sync` cron 18:30 Europe/Warsaw + 300s
   jitter, 3 retries. Default jobs now: gpw_xls_daily, rss_fetch, myfund_sync.
 - Tests: `tests/test_myfund.py` (client auth/redaction, hostile numbers,
-  idempotent snapshot sync, partial/all-failure, job registration); 63
-  passed; ruff clean.
+  idempotent snapshot sync, as_of history, malformed response preserves old
+  snapshot, job_runs counts redaction, partial/all-failure, missing-key
+  fail-fast, job registration); **67 passed**; ruff clean.
+- Review FAIL findings fixed: one `as_of` per portfolio sync (Warsaw today;
+  ticker quote dates stay in raw_json); full response requires
+  `status.code=="0"` + `tickers` (empty dict allowed) so malformed responses
+  preserve snapshots; error text + runner counts scrubbed for `apiKey=` and
+  key literal; fetch-first then one transaction/savepoints (no per-wallet
+  commit leak); docs corrected (no client cache/owner-only job row);
+  multi-tenant wallet schema note added to #63.
 - Verified live with local key (temp DB, no data printed): status ok,
   6 wallets, 13 holdings, 0 errors.
 - Docs: roadmap 2.3 checked, architecture module/job rows, TODO index,
@@ -36,12 +47,15 @@ Format per entry:
 
 **Gotchas:** `getPortfel.php` requires exact portfolio **name** (key
 `portfel`), not numeric wallet id; missing `format=json` returns PHP
-var_dump/HTML instead of JSON; `scope=portfel` response has no top-level `status`, full has
-`status.code == "0"`. `portfel.data` is an HTML entity (`&nbsp;`) — use
-per-ticker `data` (YYYY-MM-DD) or Warsaw today for `as_of`. REST cannot
-reach public/community portfolios (only own wallets) — #64 stays gated on
-#46. `raw_json` contains private holdings -> DB only, never logs/channels.
-Public/community portfolio sync (8 shortlist) remains blocked.
+var_dump/HTML instead of JSON; `scope=portfel` response has no top-level
+`status` (lenient), full requires `status.code == "0"` and a `tickers`
+key; `portfel.data` is an HTML entity (`&nbsp;`) — snapshot `as_of` is one
+Warsaw-today date per portfolio sync (ticker quote dates are in raw_json).
+REST cannot reach public/community portfolios (only own wallets) — #64
+stays gated on #46. `raw_json` contains private holdings -> DB only, never
+logs/channels. Sync fetches all wallets before opening the write
+transaction; caller/runner commits; per-wallet SAVEPOINTs isolate DB
+failures. Public/community portfolio sync (8 shortlist) remains blocked.
 
 **Branch state:** `feat/myfund-rest-client` → PR #85 (squash); production
 still `v0.1.0` (no release tag yet).

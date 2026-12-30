@@ -16,19 +16,18 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
 
 from app.config.settings import load_settings
-from app.scheduler.runner import JobOutcome
+from app.scheduler.runner import JobOutcome, redact_error_text
 
 MYFUND_BASE_URL = "https://myfund.pl/API/v1"
 USER_AGENT = "MarketMind/0.1 (+https://marketmind.tomaszbyczek.pl)"
 WARSAW = ZoneInfo("Europe/Warsaw")
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class MyFundError(Exception):
@@ -74,24 +73,25 @@ def parse_myfund_number(value: Any) -> str | None:
     return text
 
 
-def _valid_date(value: str) -> str | None:
-    text = value.strip()
-    if not _DATE_RE.match(text):
-        return None
-    try:
-        date.fromisoformat(text)
-    except ValueError:
-        return None
-    return text
+def _safe_error(exc: Exception, api_key: str | None) -> str:
+    text = f"{type(exc).__name__}: {exc}"
+    if api_key:
+        text = text.replace(api_key, "***")
+    return redact_error_text(text)[:500]
 
 
-def _check_status(data: dict[str, Any]) -> None:
+def _check_status(data: dict[str, Any], *, required: bool = False) -> None:
     status = data.get("status")
     if not isinstance(status, dict):
+        if required:
+            raise MyFundApiError("missing", "response has no status")
         return
     code = str(status.get("code", "")).strip()
-    if code and code != "0":
-        raise MyFundApiError(code, str(status.get("text") or ""))
+    if code == "0":
+        return
+    if not required and not code:
+        return
+    raise MyFundApiError(code or "missing", str(status.get("text") or ""))
 
 
 class MyFundClient:
@@ -139,7 +139,7 @@ class MyFundClient:
 
     def list_portfolios(self) -> list[dict[str, Any]]:
         data = self._get("getPortfele.php")
-        _check_status(data)
+        _check_status(data, required=True)
         rows = data.get("portfele") or []
         if not isinstance(rows, list):
             raise MyFundError("myfund getPortfele returned unexpected portfele shape")
@@ -150,7 +150,12 @@ class MyFundClient:
         if scope:
             params["scope"] = scope
         data = self._get("getPortfel.php", params)
-        _check_status(data)
+        if scope is None:
+            _check_status(data, required=True)
+            if "tickers" not in data or not isinstance(data["tickers"], (dict, list)):
+                raise MyFundError("myfund getPortfel response missing tickers")
+        else:
+            _check_status(data, required=False)
         return data
 
     def get_portfolio_summary(self, name: str) -> dict[str, Any]:
@@ -166,28 +171,59 @@ def sync_myfund(
     client: MyFundClient | None = None,
     now: datetime | None = None,
 ) -> JobOutcome:
-    """Sync own wallets + holdings snapshots into portfolios/holdings."""
+    """Sync own wallets + holdings snapshots into portfolios/holdings.
+
+    Fetches all wallets first (no DB transaction held across network I/O),
+    then writes snapshots inside one transaction with per-wallet savepoints.
+    One ``as_of`` per portfolio sync (Warsaw today); per-ticker quote dates
+    stay in ``raw_json``. Caller commits (job runner does on success).
+    """
     if client is None:
         if not api_key:
             raise MyFundError("MYFUND_API_KEY is not configured")
         client = MyFundClient(api_key)
     now = now or datetime.now(UTC)
     now_iso = now.isoformat(timespec="seconds")
-    fallback_today = now.astimezone(WARSAW).date().isoformat()
+    as_of = now.astimezone(WARSAW).date().isoformat()
 
     wallets = client.list_portfolios()
-    per_wallet: dict[str, dict[str, Any]] = {}
-    totals = {"portfolios": 0, "holdings": 0, "failed": 0}
-    failed = 0
-
+    fetched: list[tuple[str, dict[str, Any] | None, str | None]] = []
     for wallet in wallets:
         name = str(wallet.get("nazwa") or "").strip()
         if not name:
             continue
-        result: dict[str, Any] = {"holdings": 0, "as_of": fallback_today}
-        conn.execute("SAVEPOINT myfund_wallet")
         try:
             data = client.get_portfolio(name)
+        except Exception as exc:  # noqa: BLE001 - per-wallet fetch isolation
+            fetched.append((name, None, _safe_error(exc, api_key)))
+        else:
+            fetched.append((name, data, None))
+
+    if fetched and all(data is None for _, data, _ in fetched):
+        raise MyFundError(f"all {len(fetched)} myfund wallets failed to sync")
+
+    started_tx = False
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+        started_tx = True
+
+    per_wallet: dict[str, dict[str, Any]] = {}
+    totals = {"portfolios": 0, "holdings": 0, "failed": 0}
+    failed = 0
+
+    for name, data, fetch_error in fetched:
+        if data is None:
+            per_wallet[name] = {"holdings": 0, "error": fetch_error}
+            failed += 1
+            totals["failed"] += 1
+            continue
+        result: dict[str, Any] = {"holdings": 0, "as_of": as_of}
+        conn.execute("SAVEPOINT myfund_wallet")
+        try:
+            _check_status(data, required=True)
+            raw_tickers = data.get("tickers")
+            if not isinstance(raw_tickers, (dict, list)):
+                raise MyFundError("myfund getPortfel response missing tickers")
             portfolio_meta = data.get("portfel")
             base_currency = "PLN"
             if isinstance(portfolio_meta, dict):
@@ -212,16 +248,12 @@ def sync_myfund(
             ).fetchone()
             portfolio_id = int(row["id"])
 
-            raw_tickers = data.get("tickers") or {}
             if isinstance(raw_tickers, dict):
                 ticker_rows = list(raw_tickers.values())
-            elif isinstance(raw_tickers, list):
-                ticker_rows = raw_tickers
             else:
-                ticker_rows = []
+                ticker_rows = raw_tickers
 
-            prepared: list[tuple[str, str | None, str | None, str | None, str, str]] = []
-            as_of_dates: set[str] = {fallback_today}
+            prepared: list[tuple[str, str | None, str | None, str | None, str]] = []
             for ticker_obj in ticker_rows:
                 if not isinstance(ticker_obj, dict):
                     continue
@@ -233,22 +265,19 @@ def sync_myfund(
                 ).strip()
                 if not ticker:
                     continue
-                as_of = _valid_date(str(ticker_obj.get("data") or "")) or fallback_today
                 units = parse_myfund_number(ticker_obj.get("liczbaJednostek"))
                 avg_cost = parse_myfund_number(ticker_obj.get("cenaZakupu"))
                 currency = str(ticker_obj.get("walutaWaloru") or "").strip() or base_currency
                 raw_json = json.dumps(
                     ticker_obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")
                 )
-                prepared.append((ticker, units, avg_cost, currency, as_of, raw_json))
-                as_of_dates.add(as_of)
+                prepared.append((ticker, units, avg_cost, currency, raw_json))
 
-            for as_of in as_of_dates:
-                conn.execute(
-                    "DELETE FROM holdings WHERE portfolio_id = ? AND as_of = ?",
-                    (portfolio_id, as_of),
-                )
-            for ticker, units, avg_cost, currency, as_of, raw_json in prepared:
+            conn.execute(
+                "DELETE FROM holdings WHERE portfolio_id = ? AND as_of = ?",
+                (portfolio_id, as_of),
+            )
+            for ticker, units, avg_cost, currency, raw_json in prepared:
                 conn.execute(
                     """
                     INSERT INTO holdings
@@ -258,20 +287,21 @@ def sync_myfund(
                     (portfolio_id, ticker, units, avg_cost, currency, as_of, raw_json),
                 )
             result["holdings"] = len(prepared)
-            result["as_of"] = max(as_of_dates)
             totals["portfolios"] += 1
             totals["holdings"] += len(prepared)
-        except Exception as exc:  # noqa: BLE001 - per-wallet isolation
+        except Exception as exc:  # noqa: BLE001 - per-wallet DB isolation
             conn.execute("ROLLBACK TO myfund_wallet")
             conn.execute("RELEASE myfund_wallet")
             failed += 1
             totals["failed"] += 1
-            result = {"holdings": 0, "error": f"{type(exc).__name__}: {exc}"}
+            result = {"holdings": 0, "error": _safe_error(exc, api_key)}
         else:
             conn.execute("RELEASE myfund_wallet")
         per_wallet[name] = result
 
     if per_wallet and failed == len(per_wallet):
+        if started_tx:
+            conn.rollback()
         raise MyFundError(f"all {len(per_wallet)} myfund wallets failed to sync")
     status = "partial" if failed else "ok"
     return JobOutcome(counts={"wallets": per_wallet, "totals": totals}, status=status)

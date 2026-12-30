@@ -191,7 +191,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `gpw_xls_daily` | cron 18:15 Europe/Warsaw Mon-Fri + 900s jitter | raw under `data/gpw/<date>/` + sha256 manifest cache; HTML no-data -> `no_data`; 3 retries |
 | `rss_fetch` | interval 60 min + 300s jitter | default feeds + dynamic Yahoo per-ticker feeds from active mappings; HTML no-feed rejection; URL/title dedupe; content cache (blocked domains -> feed_only); 2 retries |
 | `source_fetch` | interval per source (jittered) | approved on-demand sources (Phase 6.5 #62) share the RSS pipeline |
-| `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | per linked subscriber wallets; GET `getPortfel.php?portfel=<name>&format=json`; 5-min server cache; snapshots replace per portfolio/as_of; apiKey never logged; own wallets only (public → #46) |
+| `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | owner wallets via `MYFUND_API_KEY` env (per-subscriber linking is Phase 6.6); GET `getPortfel.php?portfel=<exact name>&format=json`; myfund caches 5 min server-side (client adds none; poll floor not enforced in 2.3); one `as_of` per portfolio sync (Warsaw today), replace snapshot; apiKey never logged; public → #46 |
 | `nbp_fx_daily` | daily ~13:00 CET (table A publish) | |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
