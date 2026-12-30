@@ -212,11 +212,12 @@ mobile-readable; zero admin surface shipped.
 
 Goal: deployed on SEOHost, updated by tag, observable. Depends on Phase 1–4.
 
-- [ ] **5.1 Passenger packaging** — `passenger_wsgi.py` app entry, server-side
+- [x] **5.1 Passenger packaging** — `passenger_wsgi.py` app entry, server-side
       `.env` (never in repo), Python 3.13 venv, LiteSpeed static asset
       config; local WSGI-shim smoke (`tests/test_passenger_wsgi.py`) to catch
-      env drift. Scaffold + tag-driven FTP workflow landed 2026-12-23 (#41,
-      `docs/tech/deploy.md`); remaining: one-time server setup, DNS/TLS (#48).
+      env drift. Scaffold + tag-driven FTP workflow landed 2026-12-23; live
+      on SEOHost 2026-12-30 (`v0.1.0`, `/health` green; #41 closed,
+      `docs/tech/deploy.md`).
 - [ ] **5.2 CI/CD** (Q21 — detail deferred "as we go") — gates (ruff, pytest,
       tsc) → build → release artifact → FTP(S) upload-only deploy (never
       touch `data/`, `.env`, `logs/`) → smoke `/health`; credentials as
@@ -243,8 +244,8 @@ Goal: deployed on SEOHost, updated by tag, observable. Depends on Phase 1–4.
 - [ ] **5.4 Monitoring** — collection-failure alert, briefing-silence alert
       (no briefing by T+2h → alert), token-spend anomaly check → Discord;
       weekly digest optional.
-- [ ] **5.5 TLS + subdomain** — marketmind.tomaszbyczek.pl + certificate via
-      DirectAdmin (USER side).
+- [x] **5.5 TLS + subdomain** — marketmind.tomaszbyczek.pl + certificate via
+      DirectAdmin (USER side; done 2026-12-30, #48 closed).
 
 Exit criteria: tag → deployed → smoke-green, executed twice end-to-end;
 rollback drill done once; a simulated collector failure produces a Discord

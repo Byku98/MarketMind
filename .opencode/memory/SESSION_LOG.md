@@ -10,6 +10,46 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-30 — v0.1.0 live on production
+
+**Done:** Re-ran the failed `v0.1.0` release (run `51333384224`) after fixing
+repo secrets. `FTP_HOST` needed to be `h65.seohost.pl` (the malformed value
+produced `getaddrinfo ENOTFOUND`); with corrected secrets the deploy uploaded
+26 files / 31.3 kB in 27s to
+`/home/srv94329/domains/marketmind.tomaszbyczek.pl/backend/` (FTP home = domain
+root, `FTP_SERVER_DIR` left unset so the `/backend/` default applies; future
+frontend gets its own `/public_html/` deploy step). One-time server bring-up
+(user in DirectAdmin): `pip install -r requirements.txt` into
+`/home/srv94329/virtualenv/.../backend/3.13` (panel requirements button was
+unavailable; installed via terminal), recreated missing `backend/.env`
+(`APP_ENV=production`, `APP_DB_PATH=data/marketmind.db`, `SECRET_MASTER_KEY`,
+`APP_ADMIN_PASSWORD`), restarted the app. Re-ran only the smoke job: **whole
+release pipeline green**. Live: `GET
+https://marketmind.tomaszbyczek.pl/backend/health` → 200 `{"status":"ok",
+"db":"ok","secrets":"ok","env":"production","version":"v0.1.0"}`. Docs:
+deploy.md status + gotchas; roadmap 5.1/5.5 checked; issues #41 (Passenger
+packaging) and #48 (TLS + subdomain) closed; TODO index updated.
+
+**Gotchas:** First failed deploy (`ECONNRESET` on data socket) left the FTP
+sync state absent / upload landed before the server tree existed; a rerun
+with corrected secrets was clean. `backend/.env` was absent at bring-up
+(`find` found none under marketmind) - recreated on server, never in git.
+DirectAdmin's generated `public_html/backend/.htaccess` is the Passenger
+mount (keep it). `HEALTH_URL` is stored under repo **secrets** but workflow
+reads `vars.HEALTH_URL` (ignored; default URL is correct — move to Variables
+when convenient). Stale stderr.log held the old placeholder recursion
+traceback; the real boot error was `No module named 'uvicorn'` until the
+venv install. Project board sync still needs a classic PAT (#45).
+
+**Branch state:** `main` after merge of `docs/session-log-2026-12-30`; no open
+work branch; production runs `v0.1.0` from `e767d66` tag `v0.1.0`.
+
+**Next:** Phase 5 remaining: #42 CI/CD exit (second end-to-end tag deploy),
+#43 rollback drill, #44 monitoring. Phase 2 collectors: #15 scheduler + run
+log or #10 symbol registry design (both P1); then #11-#14/#16. Phase 6
+Discord: #58 multi-tenant schema (interactions prerequisite #48 now done; TLS
+live).
+
 ## 2026-12-23 — First release v0.1.0: server setup done, FTP deploy failed (paused)
 
 **Done:** Server setup advanced with user: created/corrected subdomain

@@ -24,6 +24,7 @@ criteria; this file lists issue numbers and current state. Project board:
   and revoked afterward (NetVisor-proven approach). **2026-12-23 board sync
   pending:** issues/milestones created and edited via fine-grained PAT; add
   #57–#71 to the board and set statuses when a classic PAT is available (#45).
+  Also set #41/#48 Done on the board once classic PAT is back.
 - Phase umbrellas carry their granular tasks as GitHub sub-issues (NetVisor
   pattern): work happens on sub-issues; the parent tracks phase progress and
   its sub-issues progress field. Every issue (umbrellas AND sub-issues) is a
@@ -76,7 +77,9 @@ criteria; this file lists issue numbers and current state. Project board:
 ## Open — Phase 5 (ops)
 
 - [ ] #19 — Ops and deployment (chore, P1; backlog) — umbrella; sub-issues
-      #41–#44 (roadmap 5.1–5.4; 5.5 is user-side, tracked as #48 under #24)
+      #42 (CI/CD, open), #43 (rollback drill, open), #44 (monitoring, open);
+      #41 done/closed 2026-12-30 (live `v0.1.0`); 5.5 user-side #48 done/closed
+      (tracked under #24)
 
 ## Open — Phase 6 (Discord multi-tenant interface, pivot 2026-12-23)
 
@@ -107,8 +110,8 @@ criteria; this file lists issue numbers and current state. Project board:
 
 - [ ] #24 — User actions pending umbrella (chore, P2; tracking issue) —
       sub-issues #45 (PAT revocation), #46 (myfund public-portfolio
-      subscription; gates #64), #47 (local folder rename), #48 (TLS +
-      subdomain; prerequisite for Discord interactions endpoint)
+      subscription; gates #64), #47 (local folder rename); #48 (TLS +
+      subdomain) done/closed 2026-12-30
 - [ ] #20 — Deferred backlog umbrella (enhancement, P3; backlog) —
       sub-issues #68 (paid subscriptions/billing), #69 (per-subscriber
       quotas), #70 (crypto data sourcing), #71 (URL-fetch optimization and
@@ -116,6 +119,9 @@ criteria; this file lists issue numbers and current state. Project board:
 
 ## Closed — foundation
 
+- [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
+      2026-12-30, `/health` green
+- [x] #48 — Phase 5.5 TLS + subdomain (chore, P2) — Done 2026-12-30
 - [x] #54 — Phase 1 umbrella (chore, P1) — record; sub-issues #3–#9 all Done
 - [x] #2 — myfund account and REST key (Done)
 - [x] #3 — Architecture document (Done)
