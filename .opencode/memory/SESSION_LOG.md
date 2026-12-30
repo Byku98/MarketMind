@@ -12,15 +12,18 @@ Format per entry:
 
 ## 2026-12-30 — GPW archive XLS collector implemented (#11)
 
-**Done:** Phase 2.1 (#11) implemented on `feat/gpw-archive-collector`
-(`778961e`, single commit, pushed, **not merged** — issue #11 still OPEN):
+**Done:** Phase 2.1 (#11) implemented on `feat/gpw-archive-collector`;
+merged via PR #83 (issue #11 closed):
 - `app/collectors/gpw_xls.py` — daily GPW archive downloader/parser
   (stocks, indices, ETF, bonds): xlrd for legacy BIFF8 `.xls`; raw files
-  archived under `data/gpw/<date>/` with sha256 manifest (re-parse +
-  skip re-download); HTML no-data response recorded as `no_data`, not a
-  failure; plain non-browser UA required.
+  archived under `data/gpw/<date>/` with sha256 manifest (only cached after
+  successful parse; corrupt/mismatched cache dropped and re-fetched);
+  HTML no-data response recorded as `no_data` (all-no-data job = `partial`),
+  not a failure; plain non-browser UA required; `unmapped_sample` in counts.
 - `app/symbols/gpw_archive_seed.json` + `app/symbols/seed.py` — 571-symbol
-  verified seed catalog from the 2026-12-29 GPW archive snapshot.
+  verified seed catalog from the 2026-12-29 GPW archive snapshot; seed is
+  insert-only for existing symbols (owner-edited `asset_class`/fields/active
+  preserved); canonical `CEEPLUS` ticker with exact source `CEEplus`.
 - `app/scheduler/jobs.py` — new `default_jobs()` registry (moved out of
   `registry.py`, wired in `app/main.py`): `gpw_xls_daily` cron 18:15
   Europe/Warsaw Mon–Fri, 900s jitter, 3 retries.
@@ -29,29 +32,28 @@ Format per entry:
   `docs/tech/symbol-registry.md` seed-source section, architecture,
   ADR 0006, `docs/planning/sources-shortlist.md`; xlrd added to
   `pyproject.toml` + `requirements.txt`.
-- Verified at close-out (`.venv`): pytest 44 passed, ruff clean.
+- Verified: pytest 45 passed, ruff clean; live 2026-12-29 probe
+  rows=571, stored=571, unmapped=0 (PKOBP close 108.84).
 
 **Gotchas:** GPW archive `.xls` files are legacy BIFF8 — openpyxl cannot
 read them (the roadmap said openpyxl; corrected to xlrd, which only reads
 `.xls`). Browser-like User-Agent gets reset by the GPW server; a plain
 non-browser UA is required. Weekends/holidays/pre-publish return HTML
 instead of XLS, so that response must map to `no_data` rather than error.
-The branch's own `TODO.md` commit already flips #11 to Done — that lives
-only in the branch; main's index is untouched until merge.
+Review findings fixed before merge: seed insert-only preserves owner edits;
+raw XLS cached only after successful parse (poisoned cache refetched);
+`unmapped_sample` recorded; all-no-data yields `partial`; architecture cron
+row updated; seed canonical `CEEPLUS` vs source `CEEplus`. Deliberately not
+fixed in #11: catch-up for late/missed days (commented on #16).
 
-**Branch state:** this docs commit on `main` (via
-`docs/session-log-2026-12-30-gpw-collector`, squash-merged). Work branch
-`feat/gpw-archive-collector @ 778961e` pushed to origin, clean, no PR yet;
-`main @ 7652f37` before this commit.
+**Branch state:** merged to `main` via PR #83 (squash), local branch
+deleted, remote branch kept; production still on `v0.1.0` (no release tag
+for this phase work yet).
 
-**Next:** Review gate on `feat/gpw-archive-collector` vs `main`
-(per-project reviewer), address/waive findings, squash-merge to `main`,
-close #11 and set project status Done, delete local branch. Then confirm a
-live `gpw_xls_daily` run against the real GPW archive writes `prices` rows
-(not yet exercised end-to-end against GPW). Remaining Phase 2: #12 RSS
-pipeline (P1), #13 myfund REST client (P1, 💰 investor gate), #14 NBP
-collector (P2), #16 orchestration (P2). Phase 5 still open: #42/#43/#44,
-board sync waiting on classic PAT (#45).
+**Next:** Phase 2 remaining: #12 RSS pipeline, #13 myfund REST client,
+#14 NBP collector, #16 orchestration. **Pending user action before next
+release tag:** `pip install -r requirements.txt` in the DirectAdmin app
+virtualenv (adds xlrd) before restarting the app — tracked in #24.
 
 ## 2026-12-30 — v0.1.0 live on production
 
