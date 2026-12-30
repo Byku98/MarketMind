@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.collectors.gpw_xls import collect_gpw_daily_job
+from app.collectors.myfund import collect_myfund_job
 from app.collectors.rss import collect_rss_job
 from app.scheduler.registry import JobSpec
 
@@ -26,6 +27,15 @@ def default_jobs() -> dict[str, JobSpec]:
             trigger_kwargs={"minutes": 60},
             jitter_seconds=300,
             max_retries=2,
+            base_backoff_seconds=60.0,
+        ),
+        "myfund_sync": JobSpec(
+            name="myfund_sync",
+            func=collect_myfund_job,
+            trigger="cron",
+            trigger_kwargs={"hour": 18, "minute": 30},
+            jitter_seconds=300,
+            max_retries=3,
             base_backoff_seconds=60.0,
         ),
     }
