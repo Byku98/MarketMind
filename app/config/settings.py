@@ -40,6 +40,9 @@ class Settings(BaseSettings):
 
     # --- DISCORD_* / source keys (optional until their phases; resolve via
     #     secrets service at read time so the DB can override the env) ---
+    discord_application_id: str | None = Field(
+        None, validation_alias="DISCORD_APPLICATION_ID"
+    )
     discord_daily_briefing_webhook: str | None = Field(
         None, validation_alias="DISCORD_DAILY_BRIEFING_WEBHOOK"
     )

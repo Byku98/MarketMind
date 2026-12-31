@@ -36,16 +36,35 @@ criteria; this file lists issue numbers and current state. Project board:
   release; future dependency changes follow the same rule.
 - **Resolved 2026-12-31:** owner `MYFUND_API_KEY` added to server
   `backend/.env` before the v0.2.0 release; `myfund_sync` has its key.
-- **Pending for prod Phase 3 triage:** add `LLM_BASE_URL`, `LLM_API_KEY`,
-  `LLM_MODEL_TRIAGE` (and optional `LLM_PRICE_INPUT_PER_MTOK` /
-  `LLM_PRICE_OUTPUT_PER_MTOK`) to server `backend/.env` before triage runs;
-  otherwise `triage` job fails fast with `LlmNotConfiguredError` (prefilter
-  still runs) — tracked in #24.
-- **Pending for real Discord delivery smoke (#36):** add either
-  `DISCORD_DAILY_BRIEFING_WEBHOOK` (owner/legacy single channel) or
-  `DISCORD_BOT_TOKEN` + `DISCORD_CHANNEL_ROUTES` JSON to server
-  `backend/.env`; then deploy a Phase 3 release and verify a real briefing
-  delivery; failures alert on the same channel — tracked in #24/#36.
+- **Pending user env for prod Phase 3 AI (next session — tracked in #24):**
+  add to server `backend/.env`:
+  - `LLM_BASE_URL=https://openrouter.ai/api/v1`
+  - `LLM_API_KEY=<OpenRouter key>`
+  - `LLM_MODEL_TRIAGE=<cheap model slug>`
+  - `LLM_MODEL_SYNTH=<strong model slug>`
+  - optional: `LLM_MODEL_SUMMARY`, `LLM_PROVIDER`, `LLM_PRICE_INPUT_PER_MTOK`,
+    `LLM_PRICE_OUTPUT_PER_MTOK`.
+  Without them triage/synthesis fail fast with `LlmNotConfiguredError`
+  (prefilter still runs).
+- **Pending user env for Discord bot mode (user uses BOT ONLY, no webhook;
+  tracked in #24/#36/#58/#59/#60):** add to server `backend/.env`:
+  - `DISCORD_BOT_TOKEN=<bot token>`
+  - `DISCORD_PUBLIC_KEY=<application public key>`
+  - `DISCORD_GUILD_ID=<server ID>`
+  - `DISCORD_OWNER_ROLE_ID=<owner role ID>`
+  - optional `DISCORD_APPLICATION_ID=<application ID>` for slash-command
+    registration.
+  Leave `DISCORD_DAILY_BRIEFING_WEBHOOK` and `DISCORD_CHANNEL_ROUTES` EMPTY
+  (bot provisioning creates private category + fixed 8 channels per
+  subscriber and stores routes in DB automatically).
+  Discord Developer Portal prerequisites: bot scope + `applications.commands`;
+  bot permissions **Manage Channels, Manage Roles, View Channels, Send
+  Messages, Embed Links**; bot role above roles/members it manages; slash
+  commands registered; interactions endpoint URL set to
+  `https://marketmind.tomaszbyczek.pl/backend/discord/interactions`
+  (confirm server base path); then restart app in DirectAdmin and verify
+  `/backend/health` + first interaction provisioning. No production release
+  tag without explicit user approval.
 - Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
   prefix is reserved for priority labels (`P1`/`P2`/`P3`).
 - No admin panel/admin login (ADR 0008): operator tokens, LLMs, models, MCPs,
@@ -107,12 +126,16 @@ criteria; this file lists issue numbers and current state. Project board:
 ## Open — Phase 6 (Discord multi-tenant interface, pivot 2026-12-23)
 
 - [ ] #57 — Phase 6 umbrella (enhancement, P1; backlog) — sub-issues #58–#67
-- [ ] #58 — Phase 6.1 Multi-tenant data model + invite-only onboarding
-      (enhancement, P1) — sub of #57
-- [ ] #59 — Phase 6.2 Discord interaction endpoint + slash-command surface
-      (enhancement, P1) — sub of #57
+- [x] #58 — Phase 6.1 Multi-tenant data model + invite-only onboarding
+      (enhancement, P1) — done 2026-12-31 migration 0010 + owner guard +
+      subscriber provisioning on first interaction
+- [x] #59 — Phase 6.2 Discord interaction endpoint + slash-command surface
+      (enhancement, P1) — done 2026-12-31 Ed25519 interactions endpoint +
+      deferred follow-up + command family + audit + register_commands
 - [ ] #60 — Phase 6.3 Per-subscriber channel provisioning + language
-      preference (enhancement, P1) — sub of #57
+      preference (enhancement, P1) — core provisioning/DB owner routes/owner
+      language done 2026-12-31; remaining multi-subscriber briefing fan-out
+      (composer/briefings still owner-scoped until #63/6.6)
 - [ ] #61 — Phase 6.4 Config agent loop — triage, diff proposal, approval,
       audit (enhancement, P1) — sub of #57
 - [ ] #62 — Phase 6.5 Source catalog — approved vs default-checked, shared

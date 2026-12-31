@@ -20,6 +20,7 @@ from app.admin.routes import router as admin_router
 from app.config.settings import Settings, load_settings
 from app.db.connection import Database
 from app.db.migrate import apply_migrations
+from app.discord.interactions import router as discord_router
 from app.scheduler.jobs import default_jobs
 from app.scheduler.service import SchedulerService
 from app.secrets.service import SecretsService
@@ -54,6 +55,7 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="MarketMind", version="0.2.0", lifespan=lifespan)
     app.state.settings = settings
     app.include_router(admin_router)
+    app.include_router(discord_router)
 
     @app.middleware("http")
     async def admin_guard_middleware(request: Request, call_next):

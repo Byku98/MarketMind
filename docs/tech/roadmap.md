@@ -521,24 +521,54 @@ Depends on Phase 1–3; starts alongside Phase 2 collectors. Prerequisites:
 #48 public HTTPS for Discord interactions endpoint; #46 public portfolio
 data for `#investors`; myfund OAuth callback verification debt.
 
-- [ ] **6.1 Multi-tenant data model + invite-only onboarding** — subscriber/
+- [x] **6.1 Multi-tenant data model + invite-only onboarding** — subscriber/
       agent profile schema from day 1 (tracked symbols, ledger, source
       preferences, language, per-subscriber LLM/job logs, audit rows); owner
       = subscriber #1 with owner role; owner invites member → role → bot
       provisions private category. No self-serve signup, no billing.
-- [ ] **6.2 Discord interaction endpoint + slash-command surface** — FastAPI
+      Implemented 2026-12-31 (#58): migration 0010 subscribers/
+      subscriber_profiles/subscriber_tracked_symbols/subscriber_purchases/
+      subscriber_sources/subscriber_channel_routes/audit_log + llm_calls/
+      job_runs subscriber_id; single-owner partial unique index +
+      OwnerConflictError; `ensure_subscriber` upserts on first authorized
+      guild interaction; invite-only via Discord server membership + owner
+      role env; tests test_multitenant_discord.py.
+- [x] **6.2 Discord interaction endpoint + slash-command surface** — FastAPI
       HTTP interactions endpoint (signature verification, 3s ack + deferred
       follow-up), no Gateway websocket, no message-content intent. Commands
       (English): `/track add|remove`, `/purchase add|edit|remove`,
       `/source request`, `/source list`, `/investor request`,
       `/myfund link|unlink`, `/settings language`, `/config show`, `/status`.
-      Audit row per mutation.
+      Audit row per mutation. Public HTTPS prerequisite: #48.
+      Implemented 2026-12-31 (#59): `app/discord/interactions.py`
+      Ed25519 timestamp+raw-body verification, PING, deferred type 5 +
+      background PATCH follow-up, all command families routed with option
+      validation, guild binding + owner-role check, audit rows per mutation,
+      `/settings language` persistence, `/config show`/`/status`/`/source
+      list`; `/source request` + `/investor request` recorded in audit for
+      owner review; `/myfund link` refuses channel secrets and defers to
+      Phase 6.6 modal/key flow; `register_commands` helper for
+      `DISCORD_APPLICATION_ID` + bot token. Tests cover signature, 401,
+      deferred ack/follow-up, command routing, audit rows, guild binding and
+      command registration.
 - [ ] **6.3 Per-subscriber channel provisioning + language preference** —
       private category with fixed bot-provisioned channels: `#assistant`,
       `#purchased`, `#stocks`, `#etfs`, `#bonds`, `#crypto` (placeholder),
-      `#investors`, `#daily`; server-global `#howto` and `#requests`. Fixed
-      routing, users cannot create/delete/rename. Feed/reply language PL/EN
-      per subscriber; commands stay English.
+      `#investors`, `#daily`; server-global `#howto` and `#requests`.
+      Fixed routing, users cannot create/delete/rename. Feed/reply language
+      PL/EN per subscriber; commands stay English. **Core implemented
+      2026-12-31 (#60, issue stays open for remaining feed fan-out):**
+      `app/discord/provisioning.py` creates one private category per
+      subscriber + exact fixed 8-channel set via Discord REST with privacy
+      overwrites (@everyone denied view; subscriber view/read only, no
+      manage/send; bot send/manage), idempotent/resumable, routes persisted in
+      `subscriber_channel_routes`; delivery uses DB-provisioned owner routes
+      when env routes absent (webhook stays optional legacy); composer
+      resolves owner language preference; `/settings language` updates it.
+      **Remaining for #60 exit:** subscriber-scoped briefing fan-out for
+      multiple subscribers (currently composer/briefings remain owner-scoped
+      until #63/6.6 myfund wallet data lands); once that lands, language
+      preference will drive each subscriber's feeds.
 - [ ] **6.4 Config agent loop** — cheap triage gate first (off-topic
       instructions and secrets refused; only triaged input reaches the strong
       config agent); agent prints proposed config diff; author-only approval

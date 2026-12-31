@@ -10,6 +10,115 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Phase 6.1–6.3 multi-tenant Discord core implemented
+
+**Done:** Branch `feat/multitenant-discord` → PR #100 (covers #58, #59;
+partial #60):
+- Migration `0010_multitenant_discord.sql`: subscribers (single-owner partial
+  unique index, language, role), subscriber_profiles,
+  subscriber_tracked_symbols, subscriber_purchases, subscriber_sources,
+  subscriber_channel_routes, audit_log; subscriber_id columns on llm_calls
+  and job_runs.
+- `app/discord/provisioning.py`: `ensure_subscriber` (invite-only first
+  interaction upsert, owner-role enforcement/OwnerConflictError),
+  `provision_subscriber_channels` creates one private category + exact fixed
+  8-channel set (`assistant,purchased,stocks,etfs,bonds,crypto,investors,daily`)
+  via Discord REST with privacy overwrites (@everyone denied view;
+  subscriber view/read only, no manage/send; bot send/manage), idempotent/
+  resumable, routes stored in `subscriber_channel_routes`;
+  `resolve_owner_routes`/`get_subscriber_language`/`record_audit`.
+- `app/discord/interactions.py`: `POST /discord/interactions` Ed25519
+  signature verification (timestamp + raw body), PING, immediate deferred
+  ack (type 5) + background follow-up PATCH via interaction token; command
+  surface `/track`, `/purchase`, `/source`, `/investor`, `/myfund`,
+  `/settings`, `/config`, `/status` with option validation, guild binding,
+  owner role check, audit row per mutation, `/settings language` update,
+  `/myfund link` refuses channel secrets (Phase 6.6 modal), source/investor
+  requests recorded for owner review; `register_commands` helper using
+  `DISCORD_APPLICATION_ID`; no Gateway websocket.
+- Delivery uses DB-provisioned owner routes (`subscriber_channel_routes`)
+  when env `DISCORD_CHANNEL_ROUTES` is absent; webhook remains optional
+  legacy fallback only. Composer resolves owner language preference.
+- Settings/.env.example: `DISCORD_APPLICATION_ID` optional; webhook/routes
+  explicitly legacy-optional (bot token + provisioning is production path).
+- Tests `tests/test_multitenant_discord.py` 10 cases (owner uniqueness/
+  language, exact provisioning set + overwrites + idempotence + two
+  subscribers, DB-route delivery, composer language, signature ping/401,
+  deferred ack/follow-up, command mutations/audit/config/source/status,
+  wrong guild + provisioning failure, register_commands); migration test
+  0010; HTTP-import allowlist updated; full suite **208 passed**; ruff clean.
+- Docs: roadmap 6.1/6.2 done, 6.3 core + remaining fan-out; architecture
+  module/DB/config/delivery rows; TODO index.
+
+**Paused for next session:** user is away; branch preserved unmerged.
+**PR #100 reviewer verdict: FAIL** (reviewed at `07224d9`; 208 passed, ruff
+clean). Findings to fix next session before merge:
+1. Deferred ACK must include ephemeral flags 64 (`{"type":5,"data":{"flags":64}}`);
+   current replies become public.
+2. Signature verification needs timestamp freshness window (~5s) / replay
+   protection.
+3. `_parse_decimal` unbounded exponent DoS (`1e999999999` then `format(...)`);
+   bound exponent/digits.
+4. Invite-only onboarding not enforced: any guild member auto-enrolled and
+   auto-provisioned on any command; `active` unused; `DISCORD_GUILD_ID` unset
+   fails open (accepts any guild/DM). Require guild binding fail-closed + gate
+   provisioning on explicit invite/approval (`/start` or owner-approved row).
+5. Follow-up content limit uses code points not UTF-16; check/log
+   non-2xx follow-up failures.
+6. Mutations + audit rows not atomic (two commits); injected `now` not
+   propagated to handlers/audit.
+7. Provisioning no 429/retry; category_id not persisted until first channel
+   route -> retry creates orphan categories; test resume after mid-failure.
+8. `register_commands` uses global commands, not guild-scoped; not wired to
+   any entry point/CLI; transport errors not wrapped.
+9. `/purchase`: missing `purchased_at` option; edit silently ignores invalid
+   qty/price; free-form symbol/currency; reply mentions not suppressed
+   (`allowed_mentions: {"parse":[]}`).
+10. Owner role never downgrades; unset owner role means no owner; catch
+    `sqlite3.IntegrityError` from single-owner partial index as
+    OwnerConflictError.
+11. Audit gaps: subscriber/channel provisioning not audited; no-op track
+    add/remove still audited; `/source request` stores raw URL/name
+    (could contain credentials) in audit payload.
+12. Migration 0010 `llm_calls.subscriber_id`/`job_runs.subscriber_id` lack FK
+    and indexes.
+13. Layering: composer imports discord/provisioning (httpx transitively);
+    move owner-language helper to neutral module. Delivery `{}` routes now
+    falls through to DB routes.
+14. Test gaps: ACK shape/flags, replay, decimal DoS, cross-subscriber
+    isolation, provisioning resume/429, audit timestamps, exact allowlist.
+15. Docs/config drift: Settings comment claims secrets-service DB override
+    but interactions/delivery read Settings directly; add README/ops note
+    for command registration + Discord Portal interactions URL.
+
+Pending user env to fill in server `backend/.env` next time:
+- LLM: `LLM_BASE_URL=https://openrouter.ai/api/v1`, `LLM_API_KEY`,
+  `LLM_MODEL_TRIAGE`, `LLM_MODEL_SYNTH` (optional `LLM_MODEL_SUMMARY`,
+  `LLM_PROVIDER`, `LLM_PRICE_INPUT_PER_MTOK`, `LLM_PRICE_OUTPUT_PER_MTOK`).
+- Discord bot-only (no webhook!): `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`,
+  `DISCORD_GUILD_ID`, `DISCORD_OWNER_ROLE_ID`, optional
+  `DISCORD_APPLICATION_ID`; leave `DISCORD_DAILY_BRIEFING_WEBHOOK` and
+  `DISCORD_CHANNEL_ROUTES` empty — bot provisioning creates channels and DB
+  routes on first interaction.
+- Discord Developer Portal: bot scope + `applications.commands`; permissions
+  Manage Channels, Manage Roles, View Channels, Send Messages, Embed Links;
+  bot role above managed roles/members; commands registered; interactions
+  URL `https://marketmind.tomaszbyczek.pl/backend/discord/interactions`.
+- Production release tag still needs explicit user approval; not deployed
+  yet (production remains `v0.2.0`).
+
+**Gotchas:** composer/briefings remain owner-scoped; multi-subscriber feed
+fan-out + per-subscriber briefings still pending #60/#63. `/myfund link`
+needs Phase 6.6 modal/key flow; `/source request` and `/investor request`
+only audit pending owner review UI. Bot invite needs Manage Channels +
+Manage Roles + View Channels/Send Messages/Embed Links; interactions
+endpoint URL must be set in Discord Developer Portal using server public key;
+`DISCORD_CHANNEL_ROUTES` is no longer needed with bot provisioning. User
+confirmed bot mode only (no webhook).
+
+**Branch state:** `feat/multitenant-discord` → PR #100 (squash, open, not
+merged; reviewer gate pending); production `v0.2.0`; working tree clean.
+
 ## 2026-12-31 — Bond screening note implemented (#34 investor gate)
 
 **Done:** Phase 3.7 (#34, last Phase 3 item) on `feat/bond-suggestion` → PR #99:
