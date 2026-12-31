@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     llm_base_url: str | None = Field(None, validation_alias="LLM_BASE_URL")
     llm_api_key: str | None = Field(None, validation_alias="LLM_API_KEY")
     llm_model_triage: str | None = Field(None, validation_alias="LLM_MODEL_TRIAGE")
+    llm_model_summary: str | None = Field(None, validation_alias="LLM_MODEL_SUMMARY")
     llm_model_synth: str | None = Field(None, validation_alias="LLM_MODEL_SYNTH")
     llm_price_input_per_mtok: str | None = Field(
         None, validation_alias="LLM_PRICE_INPUT_PER_MTOK"

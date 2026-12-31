@@ -186,7 +186,7 @@ def run_content_cache(
     client: Any = None,
     now: datetime | None = None,
     batch_size: int = DEFAULT_BATCH_SIZE,
-    limit: int = 200,
+    limit: int | None = None,
     max_content_chars: int = MAX_CONTENT_CHARS,
 ) -> JobOutcome:
     """Summarize only cache misses (kept articles + changed content)."""
@@ -196,22 +196,22 @@ def run_content_cache(
     now_iso = now.isoformat(timespec="seconds")
     config = load_prefilter_config(conn)
     rows = conn.execute(
-        """
+        f"""
         SELECT a.url_hash, a.title, a.content, a.summary
         FROM articles AS a
         JOIN prefilter_verdicts AS v ON v.url_hash = a.url_hash
         WHERE v.decision = 'kept' AND v.rule_set_version = ?
-        ORDER BY a.collected_at DESC, a.url_hash ASC
-        LIMIT ?
+        ORDER BY a.collected_at ASC, a.url_hash ASC
+        {"LIMIT ?" if limit is not None else ""}
         """,
-        (config.version, limit),
+        (config.version, limit) if limit is not None else (config.version,),
     ).fetchall()
-    candidates: list[dict[str, Any]] = []
+    articles: list[dict[str, Any]] = []
     for row in rows:
         text = _current_content(row)
         if not text:
             continue
-        candidates.append(
+        articles.append(
             {
                 "url_hash": row["url_hash"],
                 "title": row["title"],
@@ -219,21 +219,29 @@ def run_content_cache(
                 "content_hash": _content_hash(text),
             }
         )
-    existing: dict[str, str] = {}
-    for row in conn.execute("SELECT url_hash, content_hash FROM content_summaries").fetchall():
-        existing[str(row["url_hash"])] = str(row["content_hash"])
+    existing: dict[str, tuple[str, str]] = {}
+    for row in conn.execute(
+        "SELECT url_hash, content_hash, prompt_version FROM content_summaries"
+    ).fetchall():
+        existing[str(row["url_hash"])] = (
+            str(row["content_hash"]),
+            str(row["prompt_version"]),
+        )
 
     hits = 0
     misses: list[dict[str, Any]] = []
-    for item in candidates:
-        if existing.get(item["url_hash"]) == item["content_hash"]:
+    for item in articles:
+        if existing.get(item["url_hash"]) == (
+            item["content_hash"],
+            SUMMARY_PROMPT_VERSION,
+        ):
             hits += 1
         else:
             misses.append(item)
 
     counts: dict[str, Any] = {
         "prompt_version": SUMMARY_PROMPT_VERSION,
-        "candidates": len(candidates),
+        "candidates": len(articles),
         "hits": hits,
         "misses": len(misses),
         "summarized": 0,
@@ -244,8 +252,7 @@ def run_content_cache(
         "cost_est": None,
     }
     if not misses:
-        if candidates:
-            _record_stats(conn, hits, 0, now_iso)
+        _record_stats(conn, hits, 0, now_iso)
         return JobOutcome(counts=counts, status="ok")
 
     if gateway is None:
@@ -258,7 +265,7 @@ def run_content_cache(
     else:
         settings = settings or load_settings()
     assert settings is not None
-    model = settings.llm_model_triage or ""
+    model = settings.llm_model_summary or settings.llm_model_triage or ""
 
     costs: list[str | None] = []
     failures = 0
@@ -273,10 +280,18 @@ def run_content_cache(
                 temperature=0.0,
                 max_tokens=1800,
             )
-            summaries = parse_summary_response(response.content, expected)
-        except Exception as exc:  # noqa: BLE001 - per-batch isolation (cost already logged)
+        except Exception as exc:  # noqa: BLE001 - per-batch isolation
             if isinstance(exc, LlmBudgetError) and not isinstance(exc, LlmCallError):
                 raise
+            failures += 1
+            continue
+        # Count spend even if the structured response is invalid.
+        counts["tokens_in"] += response.tokens_in
+        counts["tokens_out"] += response.tokens_out
+        costs.append(response.cost_est)
+        try:
+            summaries = parse_summary_response(response.content, expected)
+        except Exception:  # noqa: BLE001 - invalid batch output is a failed batch
             failures += 1
             continue
         for item in batch:
@@ -307,12 +322,9 @@ def run_content_cache(
         conn.commit()
         counts["batches"] += 1
         counts["summarized"] += len(batch)
-        counts["tokens_in"] += response.tokens_in
-        counts["tokens_out"] += response.tokens_out
-        costs.append(response.cost_est)
     counts["failed_batches"] = failures
     counts["cost_est"] = _sum_cost(costs)
-    _record_stats(conn, hits, len(misses), now_iso)
+    _record_stats(conn, hits, counts["summarized"], now_iso)
     return JobOutcome(counts=counts, status="partial" if failures else "ok")
 
 

@@ -248,14 +248,17 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       unchanged content); hit-rate visible via owner `/status`.
       Implemented 2026-12-31 (#31): migration `0006_content_summaries.sql`
       (`content_summaries`: url_hash PK, content_hash, summary, model,
-      prompt_version summary-v1, created_at/updated_at); `app/ai/
-      content_cache.py` summarizes only kept current-version articles (cheap
-      model via budget gateway, task `summary`, batches of 10) and skips
-      unchanged content with zero model calls; changed content re-summarized
-      and upserted; cumulative hit/miss/run stats persisted in
-      `settings.content_cache_stats`; `content_cache_stats()` helper for
-      owner `/status` (#59 wiring); per-batch failure isolation (partial);
-      `content_cache` job interval 60 min + 240s jitter (default jobs 9).
+      prompt_version summary-v1, created_at/updated_at);
+      `app/ai/content_cache.py` summarizes only kept current-version articles
+      (cheap model via budget gateway, task `summary`, batches of 10) and
+      skips unchanged content with zero model calls; hits require matching
+      content_hash + prompt_version; changed content re-summarized and
+      upserted; all kept articles scanned (no fixed top-N window); cumulative
+      hit/miss/run stats persisted in `settings.content_cache_stats`;
+      `content_cache_stats()` helper for owner `/status` (#59 wiring);
+      per-batch failure isolation (partial, failed-batch spend counted);
+      `content_cache` job interval 60 min + 240s jitter (default jobs 9);
+      summary model from optional `LLM_MODEL_SUMMARY` fallback to triage.
 - [ ] **3.5 💰 P/L engine** — cost basis from myfund holdings (multiple
       wallets aggregated) or the manual purchase ledger until a wallet is
       linked × current prices (GPW close + NBP FX for USD/EUR positions);

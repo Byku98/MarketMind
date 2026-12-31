@@ -14,6 +14,7 @@ EXPECTED_TABLES = {
     "sources", "articles", "symbols", "portfolios", "holdings", "prices",
     "fx_rates", "briefings", "llm_calls", "job_runs", "secrets", "settings",
     "symbol_mappings", "symbol_constituents", "prefilter_verdicts",
+    "synthesis_outputs", "content_summaries",
 }
 
 

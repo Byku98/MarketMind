@@ -27,7 +27,15 @@ Format per entry:
 - Tests: `tests/test_content_cache.py` (summarize once + rerun zero calls,
   changed content only re-summarizes changed URL, skipped/old-version
   excluded, batch failure isolation, missing config, validation, stats,
-  job registration); migration tests 0006; **120 passed**; ruff clean.
+  job registration); review-fix tests: prompt-version invalidation, all
+  205-article scan (no starvation), content_hash refresh, failed-batch spend
+  accounting; migration tests 0006; **121 passed**; ruff clean.
+- Review PASS-WITH-NOTES fixes: cache hits require content_hash +
+  prompt_version match (prompt bump re-summarizes); removed fixed top-200
+  window (all kept articles oldest-first); failed-batch tokens/cost counted
+  in job counts; stats misses = successful fills; optional
+  `LLM_MODEL_SUMMARY` with triage fallback; zero-candidate runs recorded;
+  docs/config table/migration table coverage fixed.
 - Docs: roadmap 3.4 checked, architecture module/DB/scheduler rows, TODO.
 
 **Gotchas:** summary cache uses its own content hash (not mutable

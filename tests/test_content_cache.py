@@ -5,6 +5,7 @@ job registration."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -180,6 +181,9 @@ def test_content_cache_summarizes_once_and_skips_unchanged(monkeypatch, tmp_path
         assert stats2["hit_rate"] == 0.5
 
         # Changed content for one article: only that URL is re-summarized.
+        old_hash = conn.execute(
+            "SELECT content_hash FROM content_summaries WHERE url_hash = 'k1'"
+        ).fetchone()["content_hash"]
         conn.execute(
             "UPDATE articles SET content = 'Zmieniona treść pierwsza' WHERE url_hash = 'k1'"
         )
@@ -193,11 +197,30 @@ def test_content_cache_summarizes_once_and_skips_unchanged(monkeypatch, tmp_path
         assert seen_batches[-1] == ["k1"]
         assert conn.execute("SELECT COUNT(*) FROM llm_calls").fetchone()[0] == 2
         row = conn.execute(
-            "SELECT summary FROM content_summaries WHERE url_hash = 'k1'"
+            "SELECT summary, content_hash FROM content_summaries WHERE url_hash = 'k1'"
         ).fetchone()
-        assert row["summary"] == "streszczenie k1"  # refreshed via same response
+        assert row["summary"] == "streszczenie k1"
+        assert row["content_hash"] == hashlib.sha256(
+            "Zmieniona treść pierwsza".encode()
+        ).hexdigest()
+        assert row["content_hash"] != old_hash
         stats3 = content_cache.content_cache_stats(conn)
         assert (stats3["hits"], stats3["misses"], stats3["entries"]) == (3, 3, 2)
+
+        # Bumped prompt version invalidates hits even when content is unchanged.
+        monkeypatch.setattr(content_cache, "SUMMARY_PROMPT_VERSION", "summary-v2")
+        fourth = content_cache.run_content_cache(
+            conn, settings=settings, client=client, now=now + timedelta(hours=3)
+        )
+        assert fourth.counts["hits"] == 0
+        assert fourth.counts["misses"] == 2
+        assert fourth.counts["summarized"] == 2
+        assert sorted(seen_batches[-1]) == ["k1", "k2"]
+        versions = {
+            r["prompt_version"]
+            for r in conn.execute("SELECT prompt_version FROM content_summaries")
+        }
+        assert versions == {"summary-v2"}
     finally:
         conn.close()
 
@@ -250,8 +273,13 @@ def test_content_cache_batch_failure_isolation_and_config(monkeypatch, tmp_path)
         assert outcome.counts["batches"] == 1
         assert outcome.counts["failed_batches"] == 1
         assert outcome.counts["summarized"] == 1
+        assert outcome.counts["tokens_in"] == 20
+        assert outcome.counts["tokens_out"] == 10
+        assert outcome.counts["cost_est"] == "0.000009"
         assert conn.execute("SELECT COUNT(*) FROM llm_calls").fetchone()[0] == 2
         assert conn.execute("SELECT COUNT(*) FROM content_summaries").fetchone()[0] == 1
+        stats = content_cache.content_cache_stats(conn)
+        assert stats["misses"] == 1  # only successful cache fills counted as misses
 
         # Empty candidates works without LLM config.
         conn2 = _conn(tmp_path / "empty")
@@ -282,6 +310,55 @@ def test_parse_summary_response_validates_structure():
     ):
         with pytest.raises(content_cache.ContentCacheResponseError):
             content_cache.parse_summary_response(bad, ["a"])
+
+
+def test_content_cache_scans_all_kept_articles_no_starvation(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+        source = _source(conn)
+        count = 205
+        for i in range(count):
+            _article(
+                conn,
+                source,
+                f"item-{i:03d}",
+                f"Tytuł {i}",
+                f"Treść artykułu numer {i}",
+                when=now - timedelta(minutes=count - i),
+            )
+        conn.commit()
+        settings = _settings(monkeypatch)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            hashes = [
+                item["url_hash"]
+                for item in json.loads(body["messages"][1]["content"])["articles"]
+            ]
+            items = [{"url_hash": h, "summary": f"sum {h}"} for h in hashes]
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": json.dumps({"items": items})}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                },
+            )
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        outcome = content_cache.run_content_cache(
+            conn,
+            settings=settings,
+            client=client,
+            now=now,
+            batch_size=count,
+        )
+        assert outcome.status == "ok"
+        assert outcome.counts["candidates"] == count
+        assert outcome.counts["summarized"] == count
+        assert conn.execute("SELECT COUNT(*) FROM content_summaries").fetchone()[0] == count
+    finally:
+        conn.close()
 
 
 def test_content_cache_job_registered():

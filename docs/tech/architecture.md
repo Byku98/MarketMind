@@ -104,7 +104,8 @@ is the single gateway to any model client; nothing else imports an LLM SDK.
    negative penalties. Relevance includes country/global macro news as
    market-mood input.
 3. **Triage** (cheap model, batched): classify/score the pre-filtered set;
-   summaries batched N-per-call; results cached.
+   summaries batched N-per-call with URL-hash summary cache (unchanged
+   content = zero re-summarization); results cached.
 4. **Route per subscriber** (zero tokens): map triaged items to each
    subscriber's tracked symbols, holdings, and fixed channels.
 5. **Synthesize** (strong model, pre-filtered + triaged input only):
@@ -182,7 +183,7 @@ global config.
 | `DISCORD_PUBLIC_KEY` | env | interactions signature verification |
 | `DISCORD_OWNER_ROLE_ID` / `DISCORD_GUILD_ID` | env | owner role / server binding |
 | `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY` | env | OpenRouter first (Q12) |
-| `LLM_MODEL_TRIAGE`, `LLM_MODEL_SYNTH`, `LLM_MODEL_CONFIG` | env | per-task models (Q13) |
+| `LLM_MODEL_TRIAGE`, `LLM_MODEL_SUMMARY`, `LLM_MODEL_SYNTH`, `LLM_MODEL_CONFIG` | env | per-task models (Q13; summary falls back to triage model if unset) |
 | `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` | env (optional) | USD price fallback for `llm_calls.cost_est` when provider usage has no cost |
 | `APP_*` | env | the rest; secrets never have defaults |
 
