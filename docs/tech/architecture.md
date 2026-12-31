@@ -55,6 +55,7 @@ app/
 │   └── service.py     # per-subscriber myfund credential storage only
 ├── collectors/        # one module per source; failure-isolated (2.1–2.4)
 │   ├── orchestration.py # collected-today/stale status + full cycle (2.6)
+│   ├── bonds.py       # official offer pages + pinned community + NBP/GUS (3.7)
 │   ├── gpw_xls.py     # daily XLS archives → prices (xlrd BIFF8; 2.1)
 │   ├── rss.py         # portal/source feeds → articles (feedparser; 2.2)
 │   │                  # + readability content cache in articles summary/content
@@ -82,6 +83,8 @@ app/
 │   ├── pl.py          # investor-approved snapshot unrealized P/L engine (3.5)
 │   ├── format.py      # PL/EN P/L wording for #purchased/#daily
 │   └── suggestions.py # deterministic review-candidate screening engine (3.6)
+├── bonds/             # treasury savings bond screening note (3.7)
+│   └── note.py        # three-state first-period note + wording + snapshots
 ├── web/               # sanitized public API (Phase 4)
 └── (admin/ removed)   # Phase 1 admin auth/UI retired by ADR 0008
 frontend/              # Vite + React static export - public showcase only
@@ -167,6 +170,8 @@ content_summaries(url_hash PK/FK, content_hash, summary, model,
 suggestions(id PK, subscriber_id, rule_id, subject_key, kind, payload_json,
           first_seen_at, last_emitted_at, status active|resolved)
           -- deterministic screening notes + anti-spam state (3.6)
+bond_notes(id PK, as_of, content_hash, payload_json, created_at)
+          -- monthly treasury-bond screening snapshots + provenance (3.7)
 job_runs(id PK, job, started_at, finished_at, status, counts_json, error)
 secrets(name PK, subscriber_id NULL, ciphertext, hint, updated_at)
                -- per-subscriber myfund credentials only (ADR 0008)
@@ -228,6 +233,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | owner wallets via `MYFUND_API_KEY` env (per-subscriber linking is Phase 6.6); GET `getPortfel.php?portfel=<exact name>&format=json`; myfund caches 5 min server-side (client adds none; poll floor not enforced in 2.3); one `as_of` per portfolio sync (Warsaw today), replace snapshot; apiKey never logged; public → #46 |
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber (same channel also carries #35 market overview/macro briefing) |
+| `bond_note` | cron 07:00 Europe/Warsaw + 300s jitter | fetches official bond offer pages (primary) + pinned community parameter cache (cross-check/fallback), NBP reference-rate XML and GUS CPI yoy CSV; computes 8-type three-state screening note (review_candidate/no_clear_case/insufficient_data), first-period spreads vs NBP ref/CPI, fee/margin gates, staleness/source-conflict gating; stores `bond_notes` snapshot; only when offer month matches current Warsaw month and at least one row evaluable |
 | `briefing_delivery` | cron 19:10 Europe/Warsaw + 120s jitter | delivers pending/failed briefings (`failed` retried while attempts < 5) for today + sweeps earlier dates: bot REST (`DISCORD_BOT_TOKEN` + `DISCORD_CHANNEL_ROUTES` JSON) to fixed channels; owner/legacy single-channel webhook fallback (`DISCORD_DAILY_BRIEFING_WEBHOOK`); 1900 UTF-16-unit chunking, 429 retry_after (header/body), 5xx/network retry (base 5s); same-channel failure alert with webhook fallback; statuses sent/failed + attempts/delivered_at/error; job-level retries 0; no secrets in errors. Phase 6 caution: bot alert webhook fallback must be revisited for multi-tenant isolation |
 | `briefing_daily` | cron 19:00 Europe/Warsaw + 300s jitter | composes per-channel `briefings` payloads (daily/stocks/etfs/bonds/purchased/investors) from fresh synthesis outputs + stale/missing source notes (human-readable, no internal keys/issue numbers); missing sections stated in pl/en user-facing text (never silent); idempotent per date/channel but never overwrites delivery-final rows (statuses: composed/empty from composer, sent/failed from #36); job status partial when all channels empty; subscriber-scoped rows deferred to Phase 6 #60/#63 |
 | `content_cache` | interval 60 min + 240s jitter | URL-hash summary cache for kept articles; unchanged content = cache hit (zero calls); changed content re-summarized via budget gateway (task summary, cheap model); cumulative hit-rate in `settings.content_cache_stats` for `/status` |

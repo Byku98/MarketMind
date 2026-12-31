@@ -115,7 +115,7 @@ def test_compose_briefing_channels_sections_and_degraded_sections(tmp_path):
 
         bonds = rows["bonds"]
         assert bonds["status"] == "empty"
-        assert "nie jest jeszcze dostępna" in bonds["reason_if_empty"]
+        assert "Brak aktualnej notatki o obligacjach" in bonds["reason_if_empty"]
         assert "#34" not in bonds["reason_if_empty"] and "Phase" not in bonds["reason_if_empty"]
         bonds_payload = json.loads(bonds["payload_json"])
         assert bonds_payload["sections"] == []

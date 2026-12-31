@@ -10,6 +10,58 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Bond screening note implemented (#34 investor gate)
+
+**Done:** Phase 3.7 (#34, last Phase 3 item) on `feat/bond-suggestion` → PR #99:
+- Market-scout verified sources live; investor gate verdict **PASS on
+  scope / CHANGES REQUIRED framing** implemented: no literal buy/no-buy;
+  three states `review_candidate` / `no_clear_case` / `insufficient_data`;
+  no ranking, no LLM.
+- `app/bonds/note.py`: exact Decimal engine; first-period spreads vs NBP ref
+  and CPI yoy; margin component only (never folded/numeric); constants
+  MIN_SPREAD_PP 0.25, MIN_MARGIN_PP 0.50, LOCKED_FEE_PLN 50.00 (6m maturity
+  exception); sale window closed/unknown; missing field/conflict/benchmark
+  gating; all-insufficient/all-source-down suppresses whole note; offer
+  month mismatch suppresses stale; category-specific downside (inflation/
+  ref/fixed); mandatory disclaimer; forbidden-wording-safe PL/EN; content
+  hash; `bond_notes` persistence migration 0009 (same-day idempotent).
+- `app/collectors/bonds.py`: official offer pages (`obligacjeskarbowe.pl` 8
+  slugs) primary + pinned community cache commit 78b972c cross-check/
+  fallback (fee/margin; conflicts -> source_conflict); NBP ref XML; GUS CPI
+  yoy CSV (cp1250, stale >2 months); offer_month derived from sale windows;
+  nb job `bond_note` cron 07:00 Europe/Warsaw + 300s jitter (default jobs 12,
+  excluded from collection cycle).
+- Composer un-degrades `#bonds` with current-month note; stale/missing shows
+  degraded reason; no duplicate in #daily.
+- Tests `tests/test_bonds.py` 19 cases; migration 0009 + exact job sets;
+  full suite **198 passed**; ruff clean. Live re-smoke 2026-12-31 with shipped
+  `Accept: */*`: all sources parsed, no errors; 4 review candidates, TOS
+  sale window closed (official ended 30.12), ROR/DOR margin below, OTS
+  `insufficient_data` `source_conflict` (official no early-redemption fee vs
+  pinned feed 99.99).
+- Reviewer verdict FAIL; all findings fixed: NBP `Accept` header changed to
+  `*/*` (406 blocker) + mock header contract test; official offer pages now
+  parse early-redemption fee primary (current regime/no-fee), pinned feed
+  cross-check/fallback with fee conflict -> source_conflict; month-end-aware
+  6-month clamp; rollover mode tie prefers current month; `#bonds` composer
+  strips duplicate inner header; insufficient rows no longer
+  render spreads, non-insufficient rows render only own category benchmark;
+  test hygiene/boundary/rollover tests added; docs corrected after re-smoke.
+
+**Gotchas:** new-month series rely on official page for fee/margin now; DOR
+numeric margin is not on official page and comes from feed keyed by series
+code, so DOR stays `insufficient_data` for new months absent from the pinned
+cache until the feed/emission-letter source is updated; OTS currently
+conflicts (official says free early redemption, pinned cache 99.99) and is
+reported as `source_conflict` rather than picking a winner; TOS Dec sale
+window ends 30.12; no free retail yield/secondary prices; community repo has
+no license (attribution documented).
+
+**Branch state:** `feat/bond-suggestion` → PR #99 (squash); production `v0.2.0`.
+
+**Next:** Reviewer gate #34; merge/close; Phase 3 code complete. Release tag
+still blocked on server LLM/Discord env + user OK.
+
 ## 2026-12-31 — Deterministic suggestion engine implemented (#33 investor gate)
 
 **Done:** Phase 3.6 (#33) on `feat/suggestion-engine` → PR #98:

@@ -254,6 +254,7 @@ def test_default_collection_jobs_matches_registry():
             "content_cache",
             "briefing_daily",
             "briefing_delivery",
+            "bond_note",
         }
     ]
     for name, func in jobs:

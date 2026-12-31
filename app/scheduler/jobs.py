@@ -7,6 +7,7 @@ from app.ai.prefilter import collect_prefilter_job
 from app.ai.synthesis import collect_synthesis_job
 from app.ai.triage import collect_triage_job
 from app.briefing.composer import compose_briefing_job
+from app.collectors.bonds import bond_note_job
 from app.collectors.gpw_xls import collect_gpw_daily_job
 from app.collectors.myfund import collect_myfund_job
 from app.collectors.nbp import collect_nbp_job
@@ -117,5 +118,14 @@ def default_jobs() -> dict[str, JobSpec]:
             jitter_seconds=120,
             max_retries=0,
             base_backoff_seconds=0.0,
+        ),
+        "bond_note": JobSpec(
+            name="bond_note",
+            func=bond_note_job,
+            trigger="cron",
+            trigger_kwargs={"hour": 7, "minute": 0},
+            jitter_seconds=300,
+            max_retries=1,
+            base_backoff_seconds=60.0,
         ),
     }

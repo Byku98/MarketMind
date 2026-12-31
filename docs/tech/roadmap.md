@@ -353,8 +353,47 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       contribution-room tracking, OKI live, risk profile/horizon/suitability,
       realized/tax logic, bond maturity ladder, volatility/turnover filters,
       optional LLM rephrasing (all tied to #63/6.6/later risk-profile).
-- [ ] **3.7 💰 Bond suggestion (LOW priority — last)** — community datasets
+- [x] **3.7 💰 Bond suggestion (LOW priority — last)** — community datasets
       (pinned) + NBP rates → buy/no-buy note. Extend if macro layer arrives.
+      Implemented 2026-12-31 (#34): investor review verdict **PASS on scope /
+      CHANGES REQUIRED framing → implemented** — no literal buy/no-buy; approved
+      three-state screening note (`review_candidate` / `no_clear_case` /
+      `insufficient_data`), no ranking, no LLM. `app/bonds/note.py` +
+      `app/collectors/bonds.py` + migration 0009 `bond_notes`; `bond_note`
+      cron 07:00 Europe/Warsaw + 300s jitter (default jobs 12; collection
+      cycle excludes it). Sources: official offer pages primary
+      (obligacjeskarbowe.pl 8 types), pinned community parameter cache
+      (commit 78b972c) cross-check/fallback for fee/margin with conflicts ->
+      `insufficient_data`; NBP ref XML; GUS CPI yoy CSV (stale >2 months ->
+      inflation rows insufficient); offer month derived from sale windows must
+      match current Warsaw month else note suppressed (stale never re-emitted).
+      Rules: exact Decimal spreads vs NBP ref and CPI yoy; margin shown as
+      component never folded/numeric; MIN_SPREAD_PP=0.25, MIN_MARGIN_PP=0.50,
+      LOCKED_FEE_PLN=50.00 (exception maturity <=6m); sale window closed ->
+      no_clear_case; missing field/conflict/benchmark -> insufficient_data;
+      all insufficient -> whole note suppressed; category-specific downside;
+      mandatory disclaimer no yield/forecast/tax advice. Composer un-degrades
+      `#bonds` with current-month note (stale/missing shows degraded reason;
+      no duplicate in #daily). Tests `tests/test_bonds.py` 15 cases (all 8
+      types/states/spreads/no ranking, negative real spread, locked fee +
+      6m exception, stale offer, missing/stale CPI, missing NBP ref, partial
+      block/conflict/sale-window/all-insufficient, wording lint, determinism/
+      idempotency/store, parsers + dual-source merge + fallback + conflict,
+      job store/idempotence, job registration, composer current/stale);
+      review fixes added: official fee parsing (current regime / no-fee),
+      OTS official-vs-community fee conflict, exact 50.00 fee and 6-month
+      month-end boundary, rollover tie preferring current month, NBP Accept
+      `*/*` header contract, benchmark-only spreads on non-insufficient rows,
+      single `#bonds` heading; **198 passed**; ruff clean.
+      Live re-smoke 2026-12-31 with shipped headers: all 8 official pages +
+      pinned cache + NBP 3.75 + CPI 3.1 parsed with no source errors; 4
+      inflation review candidates, TOS `no_clear_case` sale window closed
+      (official ended 30.12), ROR/DOR `no_clear_case` margin below, OTS
+      `insufficient_data` `source_conflict` (official page says free early
+      redemption vs pinned feed 99.99) — honest conflict, never picked.
+      **Deferred:** computed/real yields,
+      secondary prices, after-tax, wrapper/allocation, tenor ladder,
+      historical series, macro forecasting (needs separate investor gate).
 - [x] **3.8 Briefing composer** — sections: market overview, macro/country
       mood, watchlist companies, portfolio (P/L + suggestions), bonds note;
       per-channel formatting for daily-briefing; graceful empty-data days
