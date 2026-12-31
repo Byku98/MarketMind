@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.ai.content_cache import collect_content_cache_job
 from app.ai.prefilter import collect_prefilter_job
 from app.ai.synthesis import collect_synthesis_job
 from app.ai.triage import collect_triage_job
@@ -85,6 +86,15 @@ def default_jobs() -> dict[str, JobSpec]:
             trigger="interval",
             trigger_kwargs={"minutes": 60},
             jitter_seconds=300,
+            max_retries=2,
+            base_backoff_seconds=60.0,
+        ),
+        "content_cache": JobSpec(
+            name="content_cache",
+            func=collect_content_cache_job,
+            trigger="interval",
+            trigger_kwargs={"minutes": 60},
+            jitter_seconds=240,
             max_retries=2,
             base_backoff_seconds=60.0,
         ),
