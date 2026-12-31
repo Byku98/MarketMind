@@ -13,14 +13,14 @@ from app.db.migrate import apply_migrations
 EXPECTED_TABLES = {
     "sources", "articles", "symbols", "portfolios", "holdings", "prices",
     "fx_rates", "briefings", "llm_calls", "job_runs", "secrets", "settings",
-    "symbol_mappings", "symbol_constituents",
+    "symbol_mappings", "symbol_constituents", "prefilter_verdicts",
 }
 
 
 def test_fresh_apply_clean_then_idempotent(tmp_path):
     conn = connect(tmp_path / "m.db")
     try:
-        assert apply_migrations(conn) == [1, 2, 3]  # fresh: applies 0001-0003
+        assert apply_migrations(conn) == [1, 2, 3, 4]  # fresh: applies 0001-0004
         assert apply_migrations(conn) == []  # upgrade path: nothing new
         tables = {
             r["name"]
@@ -67,6 +67,12 @@ def test_upgrade_from_0001_adds_registry_schema(tmp_path):
         assert {"summary", "content", "content_status", "fetched_at", "content_attempts"} <= (
             article_cols
         )
+        (mig_dir / "0004_prefilter_verdicts.sql").write_text(
+            files["0004_prefilter_verdicts.sql"], encoding="utf-8"
+        )
+        assert apply_migrations(conn, mig_dir) == [4]
+        tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master")}
+        assert "prefilter_verdicts" in tables
     finally:
         conn.close()
 

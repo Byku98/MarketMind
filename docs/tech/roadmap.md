@@ -183,10 +183,16 @@ shows the whole story; re-running the same day does not duplicate rows.
 Goal: the product. Token-tiered analysis → daily briefing in Discord.
 Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
 
-- [ ] **3.1 Pre-filter rules engine** — config-driven rules (recency,
-      keyword/source weight, symbol relevance, dedupe) that shrink the raw
-      set BEFORE any model call; every article gets a rule-verdict row
-      (kept/skipped + which rule) — auditability of the token economy.
+- [x] **3.1 Pre-filter rules engine** — config-driven rules (recency,
+      dedupe, source weight + keyword/macro weights + negative noise,
+      symbol relevance) that shrink the raw set BEFORE any model call;
+      every article gets a rule-verdict row (kept/skipped + which rule) —
+      auditability of the token economy. Implemented 2026-12-31 (#28):
+      `app/ai/prefilter.py` + migration `0004_prefilter_verdicts.sql`
+      (`prefilter_verdicts` one row per article, upsert idempotent; config
+      via `settings.prefilter_config` JSON override, version `prefilter-v1`);
+      `articles_for_triage()` is the only kept-only read model for later
+      tiers; zero LLM calls; `prefilter` job interval 60 min + 120s jitter.
 - [ ] **3.2 Triage tier** — cheap model (per-task model from settings) rates
       filtered articles: relevance/sentiment/actionability; batched N per
       call; per-call cost logged (`job_runs` or `llm_calls` table).

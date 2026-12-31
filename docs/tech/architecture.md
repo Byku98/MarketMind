@@ -68,6 +68,7 @@ app/
 │   ├── provisioning.py# private category + fixed channels per subscriber
 │   └── delivery.py    # bot REST client → per-subscriber channels
 ├── ai/                # token-tiered pipeline (Phase 3)
+│   ├── prefilter.py   # zero-token rules engine + verdict audit (3.1)
 │   ├── budget.py      # the ONLY gateway to LLM clients; pre-filter + tiers
 │   ├── pipeline.py    # triage → synthesis stages
 │   ├── profiles.py    # per-subscriber agent profiles (shared pipeline)
@@ -198,6 +199,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
+| `prefilter` | interval 60 min + 120s jitter | zero-token rules engine; upserts one verified verdict row per article (`prefilter_verdicts`); config from `settings.prefilter_config`; kept-only `articles_for_triage()` feeds triage |
 | `stale_source_check` | cron 21:00 Europe/Warsaw + 300s jitter | computes per-source last date / collected-today / stale flags for gpw_xls, nbp, rss, myfund (calendar-day thresholds 4/5/2/3; stale when age > threshold i.e. N+1 days); logs to `job_runs` (`partial` when any stale); briefing note wiring is Phase 3.8 #35. `run_collection_cycle()` in `app/collectors/orchestration.py` is an operational replay helper (not scheduled); default list derives from `default_jobs()` |
 
 Registry = declarative `default_jobs()` in `scheduler/jobs.py` (`JobSpec`:
