@@ -137,18 +137,22 @@ subscriber-configurable.
 
 ```
 schema_version(version PK, applied_at, checksum)
-subscribers(id PK, discord_user_id UNIQUE, role, language, status, created_at)
-agent_profiles(subscriber_id PK/FK, watch interests_json, prefs_json,
-               updated_at)
+subscribers(id PK, discord_user_id UNIQUE, display_name, role owner|subscriber,
+            language, active, created_at, updated_at)
+subscriber_profiles(subscriber_id PK/FK, preferences_json, updated_at)
 sources(id PK, kind, name, url, state, owner_approved, config_json)
                -- state: approved | default-checked; approved fetched on opt-in
 subscriber_sources(subscriber_id, source_id, PK pair)   -- opt-in links
 articles(url_hash PK, source_id FK, title, url, published_at,
          collected_at, content_hash, triage_json, analysis_json)
 symbols(id PK, ticker, exchange, name, active)         -- dynamic registry
-tracked_symbols(subscriber_id, symbol_id, asset_class, PK pair)
-purchases(id PK, subscriber_id FK, symbol, asset_type, qty, price,
-          currency, purchased_at, wrapper, source)     -- wrapper: IKE|IKZE|OKI|regular
+subscriber_tracked_symbols(subscriber_id, symbol_id, PK pair)
+subscriber_purchases(id PK, subscriber_id FK, symbol, asset_type, qty, price,
+          currency, purchased_at, wrapper, source, created_at, updated_at)
+          -- wrapper: IKE|IKZE|OKI|regular
+subscriber_channel_routes(subscriber_id, channel_key, discord_channel_id,
+          category_id, created_at, updated_at, PK(subscriber_id, channel_key))
+          -- bot-provisioned fixed private channel set per subscriber (6.3)
 portfolios(id PK, source, external_id, name, tier,      -- tier: long/savings
            base_currency, last_synced_at, subscriber_id NULL)
 holdings(id PK, portfolio_id FK, ticker, units, avg_cost,
@@ -196,11 +200,12 @@ global config.
 | `SECRET_MASTER_KEY` | env | unlocks encrypted secrets store (per-subscriber creds) |
 | `APP_DB_PATH` | env, default `data/marketmind.db` | DB location |
 | `MYFUND_API_KEY` | env (owner) | owner myfund REST v1 auth (2.3) |
-| `DISCORD_BOT_TOKEN` | env | bot REST delivery/provisioning (Phase 6) |
-| `DISCORD_PUBLIC_KEY` | env | interactions signature verification |
+| `DISCORD_BOT_TOKEN` | env | bot REST delivery + channel provisioning (6.3) |
+| `DISCORD_PUBLIC_KEY` | env | interactions signature verification (6.2) |
+| `DISCORD_APPLICATION_ID` | env (optional) | slash-command registration helper |
 | `DISCORD_OWNER_ROLE_ID` / `DISCORD_GUILD_ID` | env | owner role / server binding |
-| `DISCORD_DAILY_BRIEFING_WEBHOOK` | env (owner/legacy) | single-channel webhook fallback for briefing delivery |
-| `DISCORD_CHANNEL_ROUTES` | env (optional JSON) | bot delivery route map, e.g. `{"daily":"<channel_id>","stocks":"<id>"}` until Phase 6 provisioning |
+| `DISCORD_DAILY_BRIEFING_WEBHOOK` | env (optional legacy) | owner/legacy fallback only; not needed with bot mode |
+| `DISCORD_CHANNEL_ROUTES` | env (optional legacy JSON) | manual route override; primary routes live in `subscriber_channel_routes` after provisioning |
 | `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY` | env | OpenRouter first (Q12) |
 | `LLM_MODEL_TRIAGE`, `LLM_MODEL_SUMMARY`, `LLM_MODEL_SYNTH`, `LLM_MODEL_CONFIG` | env | per-task models (Q13; summary falls back to triage model if unset) |
 | `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` | env (optional) | USD price fallback for `llm_calls.cost_est` when provider usage has no cost |
@@ -234,7 +239,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber (same channel also carries #35 market overview/macro briefing) |
 | `bond_note` | cron 07:00 Europe/Warsaw + 300s jitter | fetches official bond offer pages (primary) + pinned community parameter cache (cross-check/fallback), NBP reference-rate XML and GUS CPI yoy CSV; computes 8-type three-state screening note (review_candidate/no_clear_case/insufficient_data), first-period spreads vs NBP ref/CPI, fee/margin gates, staleness/source-conflict gating; stores `bond_notes` snapshot; only when offer month matches current Warsaw month and at least one row evaluable |
-| `briefing_delivery` | cron 19:10 Europe/Warsaw + 120s jitter | delivers pending/failed briefings (`failed` retried while attempts < 5) for today + sweeps earlier dates: bot REST (`DISCORD_BOT_TOKEN` + `DISCORD_CHANNEL_ROUTES` JSON) to fixed channels; owner/legacy single-channel webhook fallback (`DISCORD_DAILY_BRIEFING_WEBHOOK`); 1900 UTF-16-unit chunking, 429 retry_after (header/body), 5xx/network retry (base 5s); same-channel failure alert with webhook fallback; statuses sent/failed + attempts/delivered_at/error; job-level retries 0; no secrets in errors. Phase 6 caution: bot alert webhook fallback must be revisited for multi-tenant isolation |
+| `briefing_delivery` | cron 19:10 Europe/Warsaw + 120s jitter | delivers pending/failed briefings (`failed` retried while attempts < 5) for today + sweeps earlier dates: bot REST using DB-provisioned owner routes (`subscriber_channel_routes`) with optional legacy env `DISCORD_CHANNEL_ROUTES` override; owner/legacy webhook fallback only; 1900 UTF-16-unit chunking, 429 retry_after (header/body), 5xx/network retry (base 5s); same-channel failure alert with webhook fallback; statuses sent/failed + attempts/delivered_at/error; job-level retries 0; no secrets in errors. Phase 6 caution: bot alert webhook fallback must be revisited for multi-tenant isolation |
 | `briefing_daily` | cron 19:00 Europe/Warsaw + 300s jitter | composes per-channel `briefings` payloads (daily/stocks/etfs/bonds/purchased/investors) from fresh synthesis outputs + stale/missing source notes (human-readable, no internal keys/issue numbers); missing sections stated in pl/en user-facing text (never silent); idempotent per date/channel but never overwrites delivery-final rows (statuses: composed/empty from composer, sent/failed from #36); job status partial when all channels empty; subscriber-scoped rows deferred to Phase 6 #60/#63 |
 | `content_cache` | interval 60 min + 240s jitter | URL-hash summary cache for kept articles; unchanged content = cache hit (zero calls); changed content re-summarized via budget gateway (task summary, cheap model); cumulative hit-rate in `settings.content_cache_stats` for `/status` |
 | `synthesis` | interval 60 min + 300s jitter | strong model (`LLM_MODEL_SYNTH` via budget gateway only) over triaged articles + live prices/FX; market summary + watchlist company analyses; `synthesis_outputs` content-hash/TTL cache; strict JSON validation |

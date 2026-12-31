@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from app.ai.synthesis import SYNTHESIS_PROMPT_VERSION, get_latest_synthesis
 from app.bonds.note import get_latest_bond_note
 from app.collectors.orchestration import collection_status
+from app.discord.provisioning import get_subscriber_language
 from app.portfolio.format import format_pl_report
 from app.portfolio.pl import compute_pl_report
 from app.portfolio.suggestions import (
@@ -230,10 +231,12 @@ def compose_briefing(
     *,
     day: date | datetime | None = None,
     now: datetime | None = None,
-    language: str = "pl",
+    language: str | None = None,
 ) -> JobOutcome:
     """Compose & store briefing payloads for all fixed channels."""
     now = now or datetime.now(UTC)
+    if language is None:
+        language = get_subscriber_language(conn, None, default="pl")
     if now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
     if isinstance(day, datetime):

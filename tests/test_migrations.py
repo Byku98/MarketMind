@@ -15,13 +15,16 @@ EXPECTED_TABLES = {
     "fx_rates", "briefings", "llm_calls", "job_runs", "secrets", "settings",
     "symbol_mappings", "symbol_constituents", "prefilter_verdicts",
     "synthesis_outputs", "content_summaries", "suggestions", "bond_notes",
+    "subscribers", "subscriber_profiles", "subscriber_tracked_symbols",
+    "subscriber_purchases", "subscriber_sources", "subscriber_channel_routes",
+    "audit_log",
 }
 
 
 def test_fresh_apply_clean_then_idempotent(tmp_path):
     conn = connect(tmp_path / "m.db")
     try:
-        assert apply_migrations(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]  # fresh: 0001-0009
+        assert apply_migrations(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]  # fresh: 0001-0010
         assert apply_migrations(conn) == []  # upgrade path: nothing new
         tables = {
             r["name"]
@@ -120,6 +123,24 @@ def test_upgrade_from_0001_adds_registry_schema(tmp_path):
         assert "bond_notes" in tables
         bond_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bond_notes)")}
         assert {"as_of", "content_hash", "payload_json", "created_at"} <= bond_cols
+        (mig_dir / "0010_multitenant_discord.sql").write_text(
+            files["0010_multitenant_discord.sql"], encoding="utf-8"
+        )
+        assert apply_migrations(conn, mig_dir) == [10]
+        tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master")}
+        assert {
+            "subscribers",
+            "subscriber_profiles",
+            "subscriber_tracked_symbols",
+            "subscriber_purchases",
+            "subscriber_sources",
+            "subscriber_channel_routes",
+            "audit_log",
+        } <= tables
+        llm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(llm_calls)")}
+        assert "subscriber_id" in llm_cols
+        job_cols = {r["name"] for r in conn.execute("PRAGMA table_info(job_runs)")}
+        assert "subscriber_id" in job_cols
     finally:
         conn.close()
 

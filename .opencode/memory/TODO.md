@@ -107,12 +107,16 @@ criteria; this file lists issue numbers and current state. Project board:
 ## Open — Phase 6 (Discord multi-tenant interface, pivot 2026-12-23)
 
 - [ ] #57 — Phase 6 umbrella (enhancement, P1; backlog) — sub-issues #58–#67
-- [ ] #58 — Phase 6.1 Multi-tenant data model + invite-only onboarding
-      (enhancement, P1) — sub of #57
-- [ ] #59 — Phase 6.2 Discord interaction endpoint + slash-command surface
-      (enhancement, P1) — sub of #57
+- [x] #58 — Phase 6.1 Multi-tenant data model + invite-only onboarding
+      (enhancement, P1) — done 2026-12-31 migration 0010 + owner guard +
+      subscriber provisioning on first interaction
+- [x] #59 — Phase 6.2 Discord interaction endpoint + slash-command surface
+      (enhancement, P1) — done 2026-12-31 Ed25519 interactions endpoint +
+      deferred follow-up + command family + audit + register_commands
 - [ ] #60 — Phase 6.3 Per-subscriber channel provisioning + language
-      preference (enhancement, P1) — sub of #57
+      preference (enhancement, P1) — core provisioning/DB owner routes/owner
+      language done 2026-12-31; remaining multi-subscriber briefing fan-out
+      (composer/briefings still owner-scoped until #63/6.6)
 - [ ] #61 — Phase 6.4 Config agent loop — triage, diff proposal, approval,
       audit (enhancement, P1) — sub of #57
 - [ ] #62 — Phase 6.5 Source catalog — approved vs default-checked, shared

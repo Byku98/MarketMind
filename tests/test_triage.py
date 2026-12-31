@@ -546,6 +546,8 @@ def test_only_budget_and_collectors_import_http_or_llm_clients():
     allowed = {
         (app_root / "ai" / "budget.py").as_posix(),
         (app_root / "discord" / "delivery.py").as_posix(),
+        (app_root / "discord" / "interactions.py").as_posix(),
+        (app_root / "discord" / "provisioning.py").as_posix(),
     }
     forbidden = ("openai", "anthropic", "httpx", "requests")
     for path in app_root.rglob("*.py"):

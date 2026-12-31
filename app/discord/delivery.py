@@ -316,6 +316,10 @@ def deliver_briefings(
     bot_token = (settings.discord_bot_token or "").strip()
     webhook = (webhook_url or settings.discord_daily_briefing_webhook or "").strip()
     routes = _parse_routes(settings, channel_routes)
+    if not routes:
+        from app.discord.provisioning import resolve_owner_routes
+
+        routes = resolve_owner_routes(conn)
     use_bot = bool(bot_token and routes)
     if not use_bot and not webhook:
         raise DiscordNotConfiguredError(
