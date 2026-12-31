@@ -23,6 +23,12 @@ from app.ai.synthesis import SYNTHESIS_PROMPT_VERSION, get_latest_synthesis
 from app.collectors.orchestration import collection_status
 from app.portfolio.format import format_pl_report
 from app.portfolio.pl import compute_pl_report
+from app.portfolio.suggestions import (
+    RULE_CURRENCY,
+    RULE_WATCHLIST,
+    evaluate_and_persist_suggestions,
+    format_suggestions_section,
+)
 from app.scheduler.runner import JobOutcome
 
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -40,6 +46,7 @@ LABELS: dict[str, dict[str, Any]] = {
         "bonds": "Obligacje",
         "portfolio": "Portfel",
         "portfolio_pl": "Wyniki portfela (P/L)",
+        "suggestions": "Notatki przeglądowe (do weryfikacji)",
         "investors": "Publiczne portfele",
         "points": "Najważniejsze punkty",
         "risks": "Ryzyka",
@@ -76,6 +83,7 @@ LABELS: dict[str, dict[str, Any]] = {
         "bonds": "Bonds",
         "portfolio": "Portfolio",
         "portfolio_pl": "Portfolio P/L",
+        "suggestions": "Screening notes (for review)",
         "investors": "Public portfolios",
         "points": "Key points",
         "risks": "Risks",
@@ -244,6 +252,32 @@ def compose_briefing(
     etf_analyses = [item for item in companies if item[1] == "etf"]
     pl_report = compute_pl_report(conn, now=now)
     has_portfolio = bool(pl_report["positions"])
+    suggestion_payload, suggestion_state = evaluate_and_persist_suggestions(
+        conn, now=now
+    )
+    suggestion_meta = suggestion_payload["meta"]
+    active_suggestions = list(suggestion_state.get("today_active") or [])
+    resolved_suggestions = list(suggestion_state.get("resolved") or [])
+
+    def _is_daily_item(rule_id: str) -> bool:
+        return rule_id in {RULE_WATCHLIST, RULE_CURRENCY}
+
+    purchased_suggestion_items = [
+        item
+        for item in active_suggestions
+        if not _is_daily_item(str(item.get("rule_id")))
+    ]
+    purchased_resolved = [
+        item
+        for item in resolved_suggestions
+        if not _is_daily_item(str(item.get("rule_id")))
+    ]
+    daily_suggestion_items = [
+        item for item in active_suggestions if _is_daily_item(str(item.get("rule_id")))
+    ]
+    daily_resolved = [
+        item for item in resolved_suggestions if _is_daily_item(str(item.get("rule_id")))
+    ]
     stale = [
         name
         for name in collection_status(conn, now=now)["stale_sources"]
@@ -284,6 +318,19 @@ def compose_briefing(
                 ),
             }
         )
+    if daily_suggestion_items or daily_resolved:
+        daily_sections.append(
+            {
+                "title": labels["suggestions"],
+                "body": format_suggestions_section(
+                    daily_suggestion_items,
+                    language=resolved_language,
+                    meta=suggestion_meta,
+                    resolved=daily_resolved,
+                    title=labels["suggestions"],
+                ),
+            }
+        )
     purchased_sections: list[dict[str, str]] = []
     if has_portfolio:
         purchased_sections.append(
@@ -291,6 +338,19 @@ def compose_briefing(
                 "title": labels["portfolio"],
                 "body": format_pl_report(
                     pl_report, language=resolved_language, detail=True
+                ),
+            }
+        )
+    if purchased_suggestion_items or purchased_resolved:
+        purchased_sections.append(
+            {
+                "title": labels["suggestions"],
+                "body": format_suggestions_section(
+                    purchased_suggestion_items,
+                    language=resolved_language,
+                    meta=suggestion_meta,
+                    resolved=purchased_resolved,
+                    title=labels["suggestions"],
                 ),
             }
         )
@@ -320,9 +380,7 @@ def compose_briefing(
         "etfs": [] if etf_analyses else [str(labels["missing_etfs"])],
         "bonds": [str(labels["missing_bonds"])],
         "purchased": (
-            [str(labels["missing_suggestions"])]
-            if has_portfolio
-            else [str(labels["missing_portfolio"])]
+            [] if has_portfolio else [str(labels["missing_portfolio"])]
         ),
         "investors": [str(labels["missing_investors"])],
     }

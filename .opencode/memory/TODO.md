@@ -79,7 +79,9 @@ criteria; this file lists issue numbers and current state. Project board:
       #28–#36 (roadmap 3.1–3.9; #32/#33 carry the 💰 investor gate); done
       2026-12-31: #28 prefilter, #29 triage, #30 synthesis, #31 content cache,
       #35 briefing composer, #32 P/L engine (investor review recorded;
-      snapshot unrealized P/L only, realized deferred to #63/6.6)
+      snapshot unrealized P/L only, realized deferred to #63/6.6), #33
+      suggestion engine (investor review recorded; deterministic
+      review-candidate screening only, placement notes, suggestions table)
 - [ ] #36 — Phase 3.9 Discord delivery (enhancement, P1; code merged, live
       Discord smoke pending Discord env + release) — sub of #17
 

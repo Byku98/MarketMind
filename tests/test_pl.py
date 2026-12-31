@@ -782,7 +782,8 @@ def test_pl_format_and_composer_purchased_daily_sections(tmp_path):
         purchased = json.loads(rows["purchased"]["payload_json"])
         assert "Wyniki portfela" in purchased["text"]
         assert "P/L zrealizowany: brak danych" in purchased["text"]
-        assert "Rekomendacje kupna/sprzedaży nie są jeszcze dostępne" in purchased["text"]
+        assert "Do przeglądu — to nie jest rekomendacja" in purchased["text"]
+        assert "Notatki przeglądowe" in purchased["text"]
         assert "#33" not in purchased["text"] and "Phase" not in purchased["text"]
         assert rows["daily"]["status"] == "composed"
         daily = json.loads(rows["daily"]["payload_json"])

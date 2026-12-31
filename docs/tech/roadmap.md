@@ -292,11 +292,49 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       P/L, true base-currency total return, daily gains/losses change and
       manual ledger land with #63/6.6; daily change not inferred from
       unverified `zysk` fields.
-- [ ] **3.6 💰 Suggestion engine** — buy/sell candidates + placement logic
+- [x] **3.6 💰 Suggestion engine** — buy/sell candidates + placement logic
       (wrapper limits IKE/IKZE/OKI, horizon, illiquidity) from holdings +
       market state; every template and rule passes `investor` review BEFORE
       first generation run (and runtime analysis prompts run only on
       prefiltered input); suggestions carry rationale + downside statement.
+      Implemented 2026-12-31 (#33): investor review verdict **PASS on scope /
+      CHANGES REQUIRED guardrails → implemented** (deterministic
+      review-candidate-only; no LLM anywhere in decision path; tier/wrapper
+      never inferred from wallet names; contribution-limit room never
+      computed — static caps with verify caveat; percentage P/L alone never a
+      trigger). `app/portfolio/suggestions.py` pure engine:
+      `generate_suggestions` deterministic IDs/bilingual title+rationale+
+      downside, explicit not_suggested evaluation rows reconciling
+      evaluated=candidates+none, caps 5 total / 3 watchlist with suppressed
+      count, priority order blockers→tier precondition→warnings→placement→
+      watchlist; `evaluate_placement` conditional wrapper notes (regular
+      taxable default when omitted, IKE/IKZE candidates only with long tier
+      and >=60m horizon, static 2026 caps 28,260/11,304/16,956 PLN, OKI never
+      proposed and "launches 2027-01-01" note, bond tenor caveat). Gating:
+      unassigned tier only precondition/assign-tier note; snapshot_stale
+      wallet suppressed; stale/prior price price_stale; missing/stale FX;
+      cost/currency/source conflicts data blockers; zero/negative units;
+      bonds labelled valuation change; foreign FX caveat; coverage <80%
+      suppresses concentration/currency as insufficient_coverage. Warning
+      rules: concentration >=35% aggregated across wallets, non-PLN currency
+      >=50%, tier-instrument mismatch, bond-savings liquidity note, coverage
+      incomplete; watchlist candidates need fresh price/FX + <=3-day
+      synthesis with key_points & risks, max 3, concentration-warning
+      exclusion. Persistence migration 0008 `suggestions` with
+      active/resolved anti-spam (content change or 7-day cooldown re-emit,
+      one resolved note, same-day idempotent briefing payload). Composer
+      wires #purchased (holding blockers/placement/tier/concentration) and
+      #daily (watchlist + currency warnings) with disclaimer footer, counts,
+      suppressed count, as-of dates. Tests: `tests/test_suggestions.py` 17
+      cases covering investor mandatory list (tier-name anti-inference,
+      no P/L-only triggers, negative/zero units, cost conflict + coverage
+      suppression, stale wallet, price/FX gating, bond caveat, duplicate
+      aggregation, watchlist freshness/no-LLM, determinism, persistence,
+      caps, wording lint, placement, composer); full suite **173 passed**;
+      ruff clean. **Deferred (documented):** sizing/cash allocation,
+      contribution-room tracking, OKI live, risk profile/horizon/suitability,
+      realized/tax logic, bond maturity ladder, volatility/turnover filters,
+      optional LLM rephrasing (all tied to #63/6.6/later risk-profile).
 - [ ] **3.7 💰 Bond suggestion (LOW priority — last)** — community datasets
       (pinned) + NBP rates → buy/no-buy note. Extend if macro layer arrives.
 - [x] **3.8 Briefing composer** — sections: market overview, macro/country

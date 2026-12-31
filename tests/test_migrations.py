@@ -14,14 +14,14 @@ EXPECTED_TABLES = {
     "sources", "articles", "symbols", "portfolios", "holdings", "prices",
     "fx_rates", "briefings", "llm_calls", "job_runs", "secrets", "settings",
     "symbol_mappings", "symbol_constituents", "prefilter_verdicts",
-    "synthesis_outputs", "content_summaries",
+    "synthesis_outputs", "content_summaries", "suggestions",
 }
 
 
 def test_fresh_apply_clean_then_idempotent(tmp_path):
     conn = connect(tmp_path / "m.db")
     try:
-        assert apply_migrations(conn) == [1, 2, 3, 4, 5, 6, 7]  # fresh: 0001-0007
+        assert apply_migrations(conn) == [1, 2, 3, 4, 5, 6, 7, 8]  # fresh: 0001-0008
         assert apply_migrations(conn) == []  # upgrade path: nothing new
         tables = {
             r["name"]
@@ -92,6 +92,26 @@ def test_upgrade_from_0001_adds_registry_schema(tmp_path):
         assert apply_migrations(conn, mig_dir) == [7]
         briefing_cols = {r["name"] for r in conn.execute("PRAGMA table_info(briefings)")}
         assert {"delivery_attempts", "delivered_at", "delivery_error"} <= briefing_cols
+        (mig_dir / "0008_suggestions.sql").write_text(
+            files["0008_suggestions.sql"], encoding="utf-8"
+        )
+        assert apply_migrations(conn, mig_dir) == [8]
+        tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master")}
+        assert "suggestions" in tables
+        suggestion_cols = {
+            r["name"] for r in conn.execute("PRAGMA table_info(suggestions)")
+        }
+        assert {
+            "id",
+            "subscriber_id",
+            "rule_id",
+            "subject_key",
+            "kind",
+            "payload_json",
+            "first_seen_at",
+            "last_emitted_at",
+            "status",
+        } <= suggestion_cols
     finally:
         conn.close()
 
