@@ -50,6 +50,24 @@ partial #60):
 - Docs: roadmap 6.1/6.2 done, 6.3 core + remaining fan-out; architecture
   module/DB/config/delivery rows; TODO index.
 
+**Paused for next session:** user is away; branch preserved unmerged
+(reviewer gate for PR #100 still pending). Pending user env to fill in server
+`backend/.env` next time:
+- LLM: `LLM_BASE_URL=https://openrouter.ai/api/v1`, `LLM_API_KEY`,
+  `LLM_MODEL_TRIAGE`, `LLM_MODEL_SYNTH` (optional `LLM_MODEL_SUMMARY`,
+  `LLM_PROVIDER`, `LLM_PRICE_INPUT_PER_MTOK`, `LLM_PRICE_OUTPUT_PER_MTOK`).
+- Discord bot-only (no webhook!): `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`,
+  `DISCORD_GUILD_ID`, `DISCORD_OWNER_ROLE_ID`, optional
+  `DISCORD_APPLICATION_ID`; leave `DISCORD_DAILY_BRIEFING_WEBHOOK` and
+  `DISCORD_CHANNEL_ROUTES` empty — bot provisioning creates channels and DB
+  routes on first interaction.
+- Discord Developer Portal: bot scope + `applications.commands`; permissions
+  Manage Channels, Manage Roles, View Channels, Send Messages, Embed Links;
+  bot role above managed roles/members; commands registered; interactions
+  URL `https://marketmind.tomaszbyczek.pl/backend/discord/interactions`.
+- Production release tag still needs explicit user approval; not deployed
+  yet (production remains `v0.2.0`).
+
 **Gotchas:** composer/briefings remain owner-scoped; multi-subscriber feed
 fan-out + per-subscriber briefings still pending #60/#63. `/myfund link`
 needs Phase 6.6 modal/key flow; `/source request` and `/investor request`
@@ -59,11 +77,8 @@ endpoint URL must be set in Discord Developer Portal using server public key;
 `DISCORD_CHANNEL_ROUTES` is no longer needed with bot provisioning. User
 confirmed bot mode only (no webhook).
 
-**Branch state:** `feat/multitenant-discord` → PR #100 (squash); production `v0.2.0`.
-
-**Next:** Reviewer gate, merge; close #58/#59, keep #60 open for fan-out;
-then server env setup (LLM + Discord bot/public key/guild/owner role) and
-release approval.
+**Branch state:** `feat/multitenant-discord` → PR #100 (squash, open, not
+merged; reviewer gate pending); production `v0.2.0`; working tree clean.
 
 ## 2026-12-31 — Bond screening note implemented (#34 investor gate)
 
