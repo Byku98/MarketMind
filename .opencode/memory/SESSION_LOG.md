@@ -10,6 +10,50 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Snapshot unrealized P/L engine implemented (#32 investor gate)
+
+**Done:** Phase 3.5 (#32) on `feat/pl-engine` → PR #97:
+- Investor review ran before wiring; verdict **CHANGES REQUIRED → all
+  conditions implemented**: snapshot unrealized P/L only; realized P/L
+  explicitly `null` (`no_transaction_ledger`, deferred to #63/6.6); no
+  historical/lot FX guessing; current-FX P/L labelled as translation; true
+  base total return null (`no_lot_fx_history` for foreign); owner-assigned
+  tiers only with `unassigned` bucket; missing/stale/ambiguous data never
+  zeroed; bonds labelled valuation change; raw `zysk` never used.
+- `app/portfolio/pl.py` exact Decimal engine: cost from `wartoscZakupu` /
+  units × `cenaZakupu` with conflict detection + alternatives; price
+  priority GPW same-date close → same-day myfund snapshot → prior close ≤4
+  days flagged; NBP FX on/before price date ≤4 days (never 1.0); coverage
+  counts for value and P/L separately; duplicates kept per wallet and
+  aggregated per tier `(ticker, currency)`; `symbol_mappings` myfund
+  resolution; `unrealized_pl_pln_current_fx` + total-return null fields.
+- `app/portfolio/format.py` PL/EN wording guardrails wired into composer
+  `#purchased` (detailed) and `#daily` (P/L summary); suggestions still
+  stated unavailable (tracked #33).
+- Live myfund semantics check: 16 holdings (3 currencies, 4 bonds) —
+  `wartoscZakupu == units × cenaZakupu` and `wartoscWaloru == units ×
+  closeWaloru` consistent 16/16; live sync smoke had 0 cost/valuation
+  issues, only expected `fx_missing` without FX rows.
+- Tests: `tests/test_pl.py` 15 cases covering the investor mandatory list
+  (gain/loss/tier-summed pct, zero/negative units, non-positive avg cost,
+  missing cost/price, stale/prior close, weekend FX, missing/stale FX,
+  cost conflict, duplicate wallets/tiers, unassigned, bonds, unknown
+  symbols, blank/non-PLN currency, source conflict + latest snapshot,
+  mapping, format/composer PL/EN). Full suite **153 passed**; ruff clean.
+- Docs: roadmap 3.5 implemented + remaining scope; architecture module map;
+  TODO #32 entry; issue comment records review verdict.
+
+**Gotchas:** Investor gate is satisfied for v1 engine but realized P/L,
+true PLN total return, daily gains/losses change and manual ledger are
+explicitly deferred to #63/6.6; do not infer them from `zysk` fields.
+`portfolios.tier` remains NULL for now → all positions land in the
+`unassigned` bucket until owner assigns tiers (no wallet-name heuristic).
+
+**Branch state:** `feat/pl-engine` → PR #97 (squash); production `v0.2.0`.
+
+**Next:** Reviewer gate on #97; then #33 suggestion engine (investor gate);
+server LLM/Discord env + Phase 3 release still pending user action (#24).
+
 ## 2026-12-31 — Discord briefing delivery implemented (#36 code; live smoke pending)
 
 **Done:** Phase 3.9 (#36 code) implemented on `feat/discord-delivery` →
