@@ -34,8 +34,8 @@ jobs (`nbp_fx_daily` 13:00, `rss_fetch` hourly, `gpw_xls_daily` 18:15,
 `myfund_sync` 18:30, `stale_source_check` 21:00 Europe/Warsaw) will fire
 from the restarted Passenger process.
 
-**Branch state:** `main @ 4e751ef` plus tag `v0.2.0`; docs release branch
-PR to merge; yes Phase 2 (#10–#16 + #79) done and live.
+**Branch state:** `main @ 4e751ef` plus tag `v0.2.0`; docs release close-out
+via PR #90; Phase 2 (#10–#16 + #79) done and live.
 
 **Next:** Batch 2 — Phase 3 AI (#28 pre-filter → #29 triage → #30 synthesis
 → #31 content cache → #35 briefing → #36 Discord delivery; investor-gated
