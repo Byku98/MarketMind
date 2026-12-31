@@ -14,9 +14,9 @@ Format per entry:
 
 **Done:** Phase 2.4 (#14) implemented on `feat/nbp-fx-collector` → PR #87:
 - `app/collectors/nbp.py` — `parse_nbp_table` preserves raw `mid` decimal
-  tokens via `json.loads(parse_float=str)` (no float round-trip); validates
-  table A / effectiveDate / codes / positive decimal mids; duplicate codes
-  rejected. `fetch_nbp_table_a` latest (`tables/A/?format=json`) and dated
+  tokens via a `parse_float=_RawNumber` marker (no float round-trip; rejects
+  strings/zero/multi-table arrays); validates table A / effectiveDate /
+  codes / positive decimal mids; duplicate codes rejected. `fetch_nbp_table_a` latest (`tables/A/?format=json`) and dated
   (`tables/A/YYYY-MM-DD/?format=json`, 404 → None no-publication, 400 /
   non-JSON → NbpError); honest UA, HTTPS, gzip via httpx.
   `store_nbp_table` upserts 32 rows `(effectiveDate, CODE, PLN, mid, nbp)`

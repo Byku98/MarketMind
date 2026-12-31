@@ -83,9 +83,11 @@ is the single gateway to any model client; nothing else imports an LLM SDK.
 
 ## 3. Data flow (daily cycle)
 
-1. **Collect** (post-close ~17:30 CET, staggered): GPW XLS → `prices`;
-   source feeds → `articles`; myfund REST → wallets/`holdings` snapshot; NBP FX
-   → `fx_rates`. Shared global fetch/cache by URL hash; **approved** sources
+1. **Collect** (collector-specific schedules — see §7): GPW XLS after close
+   (~18:15 Europe/Warsaw Mon–Fri) → `prices`; RSS feeds hourly → `articles`;
+   NBP FX ~13:00 Europe/Warsaw → `fx_rates`; myfund REST ~18:30 →
+   wallets/`holdings` snapshot. Shared global fetch/cache by URL hash;
+   **approved** sources
    fetch only while ≥1 subscriber opts in, **default-checked** sources every
    cycle. Each collector isolated; every run appends a `job_runs` row.
 2. **Pre-filter** (rule-based, zero tokens): new articles scored by source

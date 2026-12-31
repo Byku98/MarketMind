@@ -51,7 +51,10 @@ def test_parse_nbp_rejects_bad_payloads():
         b'[{"table":"A","effectiveDate":"30-12-2026","rates":[]}]',
         b'[{"table":"A","effectiveDate":"2026-12-30","rates":[]}]',
         b'[{"table":"A","effectiveDate":"2026-12-30","rates":[{"code":"USD","mid":"abc"}]}]',
+        b'[{"table":"A","effectiveDate":"2026-12-30","rates":[{"code":"USD","mid":"4.1821"}]}]',
+        b'[{"table":"A","effectiveDate":"2026-12-30","rates":[{"code":"USD","mid":0}]}]',
         b'[{"table":"A","effectiveDate":"2026-12-30","rates":[{"code":"USD","mid":1},{"code":"USD","mid":2}]}]',
+        SAMPLE + b'[{"table":"A","effectiveDate":"2026-12-30","rates":[{"code":"USD","mid":1}]}]',
     ):
         with pytest.raises(nbp.NbpError):
             nbp.parse_nbp_table(payload)
@@ -97,7 +100,9 @@ def test_fetch_nbp_errors_on_http_and_non_json():
 
     html_client = httpx.Client(
         transport=httpx.MockTransport(
-            lambda request: httpx.Response(200, text="<html>x</html>", headers={"content-type": "text/html"})
+            lambda request: httpx.Response(
+                200, text="<html>x</html>", headers={"content-type": "text/html"}
+            )
         )
     )
     try:
@@ -105,6 +110,25 @@ def test_fetch_nbp_errors_on_http_and_non_json():
             nbp.fetch_nbp_table_a(client=html_client)
     finally:
         html_client.close()
+
+    latest_404 = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(404, text="not found"))
+    )
+    try:
+        with pytest.raises(nbp.NbpError, match="HTTP 404"):
+            nbp.fetch_nbp_table_a(client=latest_404)
+    finally:
+        latest_404.close()
+
+    def network_boom(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection reset")
+
+    net_client = httpx.Client(transport=httpx.MockTransport(network_boom))
+    try:
+        with pytest.raises(nbp.NbpError, match="NBP request failed: ConnectError"):
+            nbp.fetch_nbp_table_a(client=net_client)
+    finally:
+        net_client.close()
 
 
 def test_collect_nbp_upserts_table_idempotently(tmp_path):

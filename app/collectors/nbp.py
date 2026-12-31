@@ -47,14 +47,18 @@ class NbpTable:
     rates: tuple[NbpRate, ...]
 
 
+class _RawNumber(str):
+    """Marker for JSON number tokens parsed as their exact source spelling."""
+
+
 def parse_nbp_table(payload: bytes) -> NbpTable:
     """Parse table A JSON preserving exact ``mid`` decimal strings."""
     try:
-        data = json.loads(payload.decode("utf-8"), parse_float=str)
+        data = json.loads(payload.decode("utf-8"), parse_float=_RawNumber)
     except (UnicodeDecodeError, ValueError) as exc:
         raise NbpError(f"NBP payload is not valid JSON: {type(exc).__name__}") from None
-    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
-        raise NbpError("NBP payload is not a non-empty table array")
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+        raise NbpError("NBP payload is not a single-table array")
     item: dict[str, Any] = data[0]
     table = str(item.get("table") or "").strip()
     if table != "A":
@@ -78,10 +82,10 @@ def parse_nbp_table(payload: bytes) -> NbpTable:
         raw_mid = entry.get("mid")
         if not _CODE_RE.match(code):
             raise NbpError(f"invalid NBP currency code: {code!r}")
-        if raw_mid is None or isinstance(raw_mid, bool):
+        if isinstance(raw_mid, bool) or not isinstance(raw_mid, (_RawNumber, int)):
             raise NbpError(f"invalid NBP mid for {code}")
         mid = str(raw_mid).strip()
-        if not _DECIMAL_RE.match(mid):
+        if not _DECIMAL_RE.match(mid) or not any(ch not in "0." for ch in mid):
             raise NbpError(f"invalid NBP mid for {code}: {mid!r}")
         if code in seen:
             raise NbpError(f"duplicate NBP currency code: {code}")
