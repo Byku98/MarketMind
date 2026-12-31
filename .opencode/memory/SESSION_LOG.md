@@ -50,9 +50,48 @@ partial #60):
 - Docs: roadmap 6.1/6.2 done, 6.3 core + remaining fan-out; architecture
   module/DB/config/delivery rows; TODO index.
 
-**Paused for next session:** user is away; branch preserved unmerged
-(reviewer gate for PR #100 still pending). Pending user env to fill in server
-`backend/.env` next time:
+**Paused for next session:** user is away; branch preserved unmerged.
+**PR #100 reviewer verdict: FAIL** (reviewed at `07224d9`; 208 passed, ruff
+clean). Findings to fix next session before merge:
+1. Deferred ACK must include ephemeral flags 64 (`{"type":5,"data":{"flags":64}}`);
+   current replies become public.
+2. Signature verification needs timestamp freshness window (~5s) / replay
+   protection.
+3. `_parse_decimal` unbounded exponent DoS (`1e999999999` then `format(...)`);
+   bound exponent/digits.
+4. Invite-only onboarding not enforced: any guild member auto-enrolled and
+   auto-provisioned on any command; `active` unused; `DISCORD_GUILD_ID` unset
+   fails open (accepts any guild/DM). Require guild binding fail-closed + gate
+   provisioning on explicit invite/approval (`/start` or owner-approved row).
+5. Follow-up content limit uses code points not UTF-16; check/log
+   non-2xx follow-up failures.
+6. Mutations + audit rows not atomic (two commits); injected `now` not
+   propagated to handlers/audit.
+7. Provisioning no 429/retry; category_id not persisted until first channel
+   route -> retry creates orphan categories; test resume after mid-failure.
+8. `register_commands` uses global commands, not guild-scoped; not wired to
+   any entry point/CLI; transport errors not wrapped.
+9. `/purchase`: missing `purchased_at` option; edit silently ignores invalid
+   qty/price; free-form symbol/currency; reply mentions not suppressed
+   (`allowed_mentions: {"parse":[]}`).
+10. Owner role never downgrades; unset owner role means no owner; catch
+    `sqlite3.IntegrityError` from single-owner partial index as
+    OwnerConflictError.
+11. Audit gaps: subscriber/channel provisioning not audited; no-op track
+    add/remove still audited; `/source request` stores raw URL/name
+    (could contain credentials) in audit payload.
+12. Migration 0010 `llm_calls.subscriber_id`/`job_runs.subscriber_id` lack FK
+    and indexes.
+13. Layering: composer imports discord/provisioning (httpx transitively);
+    move owner-language helper to neutral module. Delivery `{}` routes now
+    falls through to DB routes.
+14. Test gaps: ACK shape/flags, replay, decimal DoS, cross-subscriber
+    isolation, provisioning resume/429, audit timestamps, exact allowlist.
+15. Docs/config drift: Settings comment claims secrets-service DB override
+    but interactions/delivery read Settings directly; add README/ops note
+    for command registration + Discord Portal interactions URL.
+
+Pending user env to fill in server `backend/.env` next time:
 - LLM: `LLM_BASE_URL=https://openrouter.ai/api/v1`, `LLM_API_KEY`,
   `LLM_MODEL_TRIAGE`, `LLM_MODEL_SYNTH` (optional `LLM_MODEL_SUMMARY`,
   `LLM_PROVIDER`, `LLM_PRICE_INPUT_PER_MTOK`, `LLM_PRICE_OUTPUT_PER_MTOK`).
