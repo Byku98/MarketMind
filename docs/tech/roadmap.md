@@ -168,7 +168,7 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       thresholds gpw 4 / nbp 5 / rss 2 / myfund 3, stale when age exceeds
       threshold i.e. N+1 days, overridable); collected-today is false on
       weekends/holidays, RSS freshness = last new article insert; briefing
-      note wiring is Phase 3.8 #35; GPW daily job catches up last 5 weekdays
+      note read by briefing composer (#35); GPW daily job catches up last 5 weekdays
       missing from `prices` (per-date commits/savepoints, inner status/no_data
       recorded); NBP daily job catches up last 5 weekdays via dated endpoint
       so late publication is picked up by the next run (404 = no_data normal).
@@ -271,11 +271,25 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       prefiltered input); suggestions carry rationale + downside statement.
 - [ ] **3.7 💰 Bond suggestion (LOW priority — last)** — community datasets
       (pinned) + NBP rates → buy/no-buy note. Extend if macro layer arrives.
-- [ ] **3.8 Briefing composer** — sections: market overview, macro/country
+- [x] **3.8 Briefing composer** ? sections: market overview, macro/country
       mood, watchlist companies, portfolio (P/L + suggestions), bonds note;
-      routed into per-subscriber fixed channels (`#stocks`, `#etfs`, `#bonds`,
-      `#purchased`, `#daily`) in the subscriber's chosen language; graceful
-      empty-data days (briefing says what's missing, never silent).
+      per-channel formatting for daily-briefing; graceful empty-data days
+      (briefing says what's missing, never silent). Implemented 2026-12-31
+      (#35): `app/briefing/composer.py` composes per-channel `briefings` rows
+      (daily/stocks/etfs/bonds/purchased/investors) from fresh market +
+      company/ETF synthesis outputs (synthesis now accepts stock and ETF
+      watchlist symbols), stale-source notes in human-readable pl/en text
+      (no issue numbers/phase jargon/raw keys), user-facing degraded reasons
+      for bonds/portfolio/investors; empty channels get non-empty payload
+      text + `empty` + `reason_if_empty`; composed rows status `composed`,
+      delivery #36 sets sent/failed, composer never overwrites sent/failed;
+      idempotent per (date, channel); `briefing_daily` job cron 19:00
+      Europe/Warsaw + 300s jitter, status partial when all channels empty
+      (default jobs 10). **Scope note:** composer is owner-scoped until
+      Phase 6.3 #60/#63 adds subscriber_id + per-subscriber routing/language
+      to `briefings` (unique date+channel now); follow-up comment on #60.
+      Open design question: whether #daily carries market overview/macro or
+      stays strictly gains/losses summary (design-tree says gains/losses).
 - [ ] **3.9 Discord delivery** — bot REST client (token from server env) to
       per-subscriber channels; webhook fallback only for owner/legacy single
       channel; rate limits, retry; delivery failures alert to the same channel.

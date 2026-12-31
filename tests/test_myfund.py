@@ -400,6 +400,7 @@ def test_myfund_sync_job_registered():
         "triage",
         "synthesis",
         "content_cache",
+        "briefing_daily",
     }
     spec = jobs["myfund_sync"]
     assert spec.func is myfund.collect_myfund_job

@@ -150,6 +150,8 @@ criteria; this file lists issue numbers and current state. Project board:
       `app/ai/synthesis.py`, migration 0005 TTL cache, synthesis job)
 - [x] #31 — Phase 3.4 Content cache (Done 2026-12-31;
       `app/ai/content_cache.py`, migration 0006, hit-rate stats)
+- [x] #35 — Phase 3.8 Briefing composer (Done 2026-12-31;
+      `app/briefing/composer.py`, per-channel briefings + empty reasons)
 - [x] #10 — Phase 2.0 Symbol registry design (Done 2026-12-30)
 - [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
       2026-12-30, `/health` green
