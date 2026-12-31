@@ -21,6 +21,8 @@ from zoneinfo import ZoneInfo
 
 from app.ai.synthesis import SYNTHESIS_PROMPT_VERSION, get_latest_synthesis
 from app.collectors.orchestration import collection_status
+from app.portfolio.format import format_pl_report
+from app.portfolio.pl import compute_pl_report
 from app.scheduler.runner import JobOutcome
 
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -37,6 +39,7 @@ LABELS: dict[str, dict[str, Any]] = {
         "etfs": "Analizy ETF",
         "bonds": "Obligacje",
         "portfolio": "Portfel",
+        "portfolio_pl": "Wyniki portfela (P/L)",
         "investors": "Publiczne portfele",
         "points": "Najważniejsze punkty",
         "risks": "Ryzyka",
@@ -49,6 +52,9 @@ LABELS: dict[str, dict[str, Any]] = {
         "missing_portfolio": (
             "Podsumowanie portfela wraz z wynikami i rekomendacjami "
             "nie jest jeszcze dostępne w tej wersji."
+        ),
+        "missing_suggestions": (
+            "Rekomendacje kupna/sprzedaży nie są jeszcze dostępne w tej wersji."
         ),
         "missing_investors": (
             "Śledzenie publicznych portfeli nie jest jeszcze dostępne w tej wersji."
@@ -69,6 +75,7 @@ LABELS: dict[str, dict[str, Any]] = {
         "etfs": "ETF analyses",
         "bonds": "Bonds",
         "portfolio": "Portfolio",
+        "portfolio_pl": "Portfolio P/L",
         "investors": "Public portfolios",
         "points": "Key points",
         "risks": "Risks",
@@ -81,6 +88,9 @@ LABELS: dict[str, dict[str, Any]] = {
         "missing_portfolio": (
             "Portfolio summary with performance and suggestions is not "
             "available in this version yet."
+        ),
+        "missing_suggestions": (
+            "Buy/sell suggestions are not available in this version yet."
         ),
         "missing_investors": (
             "Public portfolio tracking is not available in this version yet."
@@ -232,6 +242,8 @@ def compose_briefing(
     companies = _fresh_company_analyses(conn, now)
     stock_analyses = [item for item in companies if item[1] != "etf"]
     etf_analyses = [item for item in companies if item[1] == "etf"]
+    pl_report = compute_pl_report(conn, now=now)
+    has_portfolio = bool(pl_report["positions"])
     stale = [
         name
         for name in collection_status(conn, now=now)["stale_sources"]
@@ -262,8 +274,28 @@ def compose_briefing(
         names = [str(labels["source_names"].get(name, name)) for name in stale]
         market_missing.append(f"{labels['missing_stale']} {', '.join(names)}")
 
+    daily_sections = list(market_sections)
+    if has_portfolio:
+        daily_sections.append(
+            {
+                "title": labels["portfolio_pl"],
+                "body": format_pl_report(
+                    pl_report, language=resolved_language, detail=False
+                ),
+            }
+        )
+    purchased_sections: list[dict[str, str]] = []
+    if has_portfolio:
+        purchased_sections.append(
+            {
+                "title": labels["portfolio"],
+                "body": format_pl_report(
+                    pl_report, language=resolved_language, detail=True
+                ),
+            }
+        )
     channel_sections: dict[str, list[dict[str, str]]] = {
-        "daily": market_sections,
+        "daily": daily_sections,
         "stocks": [
             {
                 "title": labels["companies"],
@@ -279,7 +311,7 @@ def compose_briefing(
             for subject, _klass, output in etf_analyses
         ],
         "bonds": [],
-        "purchased": [],
+        "purchased": purchased_sections,
         "investors": [],
     }
     channel_missing: dict[str, list[str]] = {
@@ -287,7 +319,11 @@ def compose_briefing(
         "stocks": [] if stock_analyses else [str(labels["missing_stocks"])],
         "etfs": [] if etf_analyses else [str(labels["missing_etfs"])],
         "bonds": [str(labels["missing_bonds"])],
-        "purchased": [str(labels["missing_portfolio"])],
+        "purchased": (
+            [str(labels["missing_suggestions"])]
+            if has_portfolio
+            else [str(labels["missing_portfolio"])]
+        ),
         "investors": [str(labels["missing_investors"])],
     }
 

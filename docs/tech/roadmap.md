@@ -259,11 +259,39 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       per-batch failure isolation (partial, failed-batch spend counted);
       `content_cache` job interval 60 min + 240s jitter (default jobs 9);
       summary model from optional `LLM_MODEL_SUMMARY` fallback to triage.
-- [ ] **3.5 💰 P/L engine** — cost basis from myfund holdings (multiple
+- [x] **3.5 💰 P/L engine** — cost basis from myfund holdings (multiple
       wallets aggregated) or the manual purchase ledger until a wallet is
       linked × current prices (GPW close + NBP FX for USD/EUR positions);
       realized vs unrealized; per-tier (long-term vs savings) aggregation.
-      Model reviewed by `investor` before wiring.
+      Model reviewed by `investor` before wiring. Implemented 2026-12-31
+      (#32): investor review verdict **CHANGES REQUIRED → implemented**
+      (snapshot unrealized P/L only; realized explicitly `null` /
+      `no_transaction_ledger`, deferred to Phase 6.6/#63; current-FX P/L
+      labelled as translation excluding FX on invested cost; tier
+      owner-assigned only with `unassigned` bucket). `app/portfolio/pl.py`
+      exact Decimal engine: cost from `wartoscZakupu` or units ×
+      `cenaZakupu` with conflict detection/alternatives, GPW same-day close →
+      myfund snapshot (bonds/foreign/unknown; bonds labelled valuation
+      change) → prior close within 4 days flagged, NBP FX on/before price
+      date within 4 days (never 1.0 fallback), missing/stale/ambiguous data
+      explicit `null` + issue codes + value/P&L coverage counts, duplicate
+      tickers kept per wallet and aggregated by tier `(ticker, currency)`,
+      `symbol_mappings` myfund resolution. `app/portfolio/format.py` PL/EN
+      wording guardrails wired into composer `#purchased` (detail) and
+      `#daily` P/L summary; no action/tax advice language. Verified live
+      myfund snapshot semantics (16 holdings: cost/valuation identities
+      consistent, 3 currencies, 4 bonds). Tests: `tests/test_pl.py` (18
+      cases covering investor mandatory test list + review-note fixes:
+      reconciled P/L-covered subtotal, invalid snapshot date/stale snapshot
+      issues, GPW/myfund conflict propagation, currency conflicts, **156
+      total passed**). Review note fixes: tier P/L line displays reconciled
+      P/L-covered market value (`pnl_covered_market_value_pln`), detail shows
+      known values when P/L withheld, price-date FX wording, snapshot
+      staleness flag, explicit invalid `as_of`, no broad bond prefix guessing,
+      no "— PLN" leak for unsupported-base positions. **Remaining:** realized
+      P/L, true base-currency total return, daily gains/losses change and
+      manual ledger land with #63/6.6; daily change not inferred from
+      unverified `zysk` fields.
 - [ ] **3.6 💰 Suggestion engine** — buy/sell candidates + placement logic
       (wrapper limits IKE/IKZE/OKI, horizon, illiquidity) from holdings +
       market state; every template and rule passes `investor` review BEFORE
