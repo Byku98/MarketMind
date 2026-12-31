@@ -443,15 +443,23 @@ def _evaluate(
         if article_dt is not None and article_dt < age_cutoff:
             decision, rule = "skipped", "recency"
         else:
-            duplicate = any(
-                norm_title == prior
-                or (
-                    len(norm_title) >= 15
-                    and len(prior) >= 15
-                    and SequenceMatcher(None, norm_title, prior).ratio() >= 0.92
-                )
-                for prior in seen_titles
-            )
+            duplicates = False
+            for prior in seen_titles:
+                if norm_title == prior:
+                    duplicates = True
+                    break
+                if len(norm_title) < 15 or len(prior) < 15:
+                    continue
+                # Headline updates differing only by numbers are distinct;
+                # a missing number vs a year suffix still dedupes.
+                digits = re.findall(r"\d+", norm_title)
+                prior_digits = re.findall(r"\d+", prior)
+                if digits and prior_digits and digits != prior_digits:
+                    continue
+                if SequenceMatcher(None, norm_title, prior).ratio() >= 0.92:
+                    duplicates = True
+                    break
+            duplicate = duplicates
             if duplicate:
                 decision, rule = "skipped", "dedupe"
             else:

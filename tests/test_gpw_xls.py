@@ -376,6 +376,7 @@ def test_default_jobs_schedules_gpw_daily_cron():
         "nbp_fx_daily",
         "stale_source_check",
         "prefilter",
+        "triage",
     }
     spec = jobs["gpw_xls_daily"]
     assert spec.func is gpw_xls.collect_gpw_daily_job

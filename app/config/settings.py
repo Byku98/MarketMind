@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     llm_api_key: str | None = Field(None, validation_alias="LLM_API_KEY")
     llm_model_triage: str | None = Field(None, validation_alias="LLM_MODEL_TRIAGE")
     llm_model_synth: str | None = Field(None, validation_alias="LLM_MODEL_SYNTH")
+    llm_price_input_per_mtok: str | None = Field(
+        None, validation_alias="LLM_PRICE_INPUT_PER_MTOK"
+    )
+    llm_price_output_per_mtok: str | None = Field(
+        None, validation_alias="LLM_PRICE_OUTPUT_PER_MTOK"
+    )
 
     # --- DISCORD_* / source keys (optional until their phases; resolve via
     #     secrets service at read time so the DB can override the env) ---

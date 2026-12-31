@@ -139,6 +139,8 @@ criteria; this file lists issue numbers and current state. Project board:
       `app/collectors/orchestration.py`, stale_source_check, GPW catch-up)
 - [x] #28 — Phase 3.1 Pre-filter rules engine (Done 2026-12-31;
       `app/ai/prefilter.py`, migration 0004 verdict audit, prefilter job)
+- [x] #29 — Phase 3.2 Triage tier (Done 2026-12-31;
+      `app/ai/budget.py` gateway + `app/ai/triage.py`, llm_calls cost log)
 - [x] #10 — Phase 2.0 Symbol registry design (Done 2026-12-30)
 - [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
       2026-12-30, `/health` green
