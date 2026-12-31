@@ -77,6 +77,7 @@ app/
 │   ├── profiles.py    # per-subscriber agent profiles (shared pipeline)
 │   └── analysis.py    # company analysis, suggestions (investor-reviewed)
 ├── briefing/          # daily briefing assembly + routing (3.x)
+│   └── composer.py    # per-channel briefing payloads + empty-day reasons (3.8)
 ├── web/               # sanitized public API (Phase 4)
 └── (admin/ removed)   # Phase 1 admin auth/UI retired by ADR 0008
 frontend/              # Vite + React static export - public showcase only
@@ -214,7 +215,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | owner wallets via `MYFUND_API_KEY` env (per-subscriber linking is Phase 6.6); GET `getPortfel.php?portfel=<exact name>&format=json`; myfund caches 5 min server-side (client adds none; poll floor not enforced in 2.3); one `as_of` per portfolio sync (Warsaw today), replace snapshot; apiKey never logged; public → #46 |
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
-| `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
+| `briefing_daily` | cron 19:00 Europe/Warsaw + 300s jitter | composes per-channel `briefings` payloads (daily/stocks/etfs/bonds/purchased) from fresh synthesis outputs + stale-source notes; missing sections stated in pl/en (never silent); idempotent per date/channel; status composed/empty for delivery #36 |
 | `content_cache` | interval 60 min + 240s jitter | URL-hash summary cache for kept articles; unchanged content = cache hit (zero calls); changed content re-summarized via budget gateway (task summary, cheap model); cumulative hit-rate in `settings.content_cache_stats` for `/status` |
 | `synthesis` | interval 60 min + 300s jitter | strong model (`LLM_MODEL_SYNTH` via budget gateway only) over triaged articles + live prices/FX; market summary + watchlist company analyses; `synthesis_outputs` content-hash/TTL cache; strict JSON validation |
 | `triage` | interval 60 min + 180s jitter | cheap model (`LLM_MODEL_TRIAGE`) via budget gateway only; kept/fresh/untriaged articles batched 10 per call; stores ratings in `triage_json`; marks `triaged_at`; `llm_calls` row per call with cost |

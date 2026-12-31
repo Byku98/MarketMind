@@ -246,7 +246,14 @@ def test_default_collection_jobs_matches_registry():
     assert names == [
         name for name in registry
         if name
-        not in {"stale_source_check", "prefilter", "triage", "synthesis", "content_cache"}
+        not in {
+            "stale_source_check",
+            "prefilter",
+            "triage",
+            "synthesis",
+            "content_cache",
+            "briefing_daily",
+        }
     ]
     for name, func in jobs:
         assert func is registry[name].func

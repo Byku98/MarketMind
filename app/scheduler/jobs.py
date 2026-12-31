@@ -6,6 +6,7 @@ from app.ai.content_cache import collect_content_cache_job
 from app.ai.prefilter import collect_prefilter_job
 from app.ai.synthesis import collect_synthesis_job
 from app.ai.triage import collect_triage_job
+from app.briefing.composer import compose_briefing_job
 from app.collectors.gpw_xls import collect_gpw_daily_job
 from app.collectors.myfund import collect_myfund_job
 from app.collectors.nbp import collect_nbp_job
@@ -95,6 +96,15 @@ def default_jobs() -> dict[str, JobSpec]:
             trigger="interval",
             trigger_kwargs={"minutes": 60},
             jitter_seconds=240,
+            max_retries=2,
+            base_backoff_seconds=60.0,
+        ),
+        "briefing_daily": JobSpec(
+            name="briefing_daily",
+            func=compose_briefing_job,
+            trigger="cron",
+            trigger_kwargs={"hour": 19, "minute": 0},
+            jitter_seconds=300,
             max_retries=2,
             base_backoff_seconds=60.0,
         ),

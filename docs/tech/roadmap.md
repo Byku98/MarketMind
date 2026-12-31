@@ -271,11 +271,22 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       prefiltered input); suggestions carry rationale + downside statement.
 - [ ] **3.7 💰 Bond suggestion (LOW priority — last)** — community datasets
       (pinned) + NBP rates → buy/no-buy note. Extend if macro layer arrives.
-- [ ] **3.8 Briefing composer** — sections: market overview, macro/country
+- [x] **3.8 Briefing composer** — sections: market overview, macro/country
       mood, watchlist companies, portfolio (P/L + suggestions), bonds note;
       routed into per-subscriber fixed channels (`#stocks`, `#etfs`, `#bonds`,
       `#purchased`, `#daily`) in the subscriber's chosen language; graceful
       empty-data days (briefing says what's missing, never silent).
+      Implemented 2026-12-31 (#35): `app/briefing/composer.py` composes
+      per-channel `briefings` rows (daily/stocks/etfs/bonds/purchased) from
+      fresh `synthesis_outputs` (market + watchlist companies split by
+      asset_class), adds stale-source notes from `collection_status`, and
+      states missing sections explicitly in pl/en: bonds (#34) and portfolio
+      P/L/suggestions (#32/#33 investor gate) degraded with reasons.
+      Empty channels get non-empty payload text + status `empty` +
+      `reason_if_empty` (never silent); composed channels status `composed`
+      (delivery #36 marks sent/failed); idempotent per (date, channel);
+      `briefing_daily` job cron 19:00 Europe/Warsaw + 300s jitter
+      (default jobs 10).
 - [ ] **3.9 Discord delivery** — bot REST client (token from server env) to
       per-subscriber channels; webhook fallback only for owner/legacy single
       channel; rate limits, retry; delivery failures alert to the same channel.
