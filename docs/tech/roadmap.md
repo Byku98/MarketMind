@@ -215,7 +215,7 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       invalid output raises for runner retry while cost stays logged.
       Config adds optional `LLM_PRICE_INPUT_PER_MTOK`/
       `LLM_PRICE_OUTPUT_PER_MTOK` fallback cost estimate. Scheduled `triage`
-      interval 60 min + 180s jitter (default jobs 7).
+      interval 60 min + 180s jitter (default jobs 8 with synthesis).
 - [x] **3.3 Synthesis tier** — strong model for company analysis (tracked-
       symbol/holdings-driven) and market summary; prompt templates versioned
       in repo; outputs cached by content hash with TTL.
@@ -232,7 +232,18 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       skipped when no data/work; cache hit avoids calls; invalid output
       raises without caching while cost stays logged; `get_latest_synthesis`
       helper for briefing composer; `synthesis` job interval 60 min + 300s
-      jitter.
+      jitter. Review FAIL fixes: market indices restricted to headline set
+      (WIG20/WIG30/WIG/MWIG40/SWIG80/WIG140) at latest `gpw_xls` date (no
+      bond indices, no cross-source date mismatch); holdings fallback maps
+      real myfund tickers (myfund mappings / compact exact / unique stock
+      prefix like PKO→PKOBP); synthesis pool joins prefilter
+      `decision='kept'` current version + freshness (stale/rule-rejected
+      never reaches strong model); company matching scans full triaged pool
+      (not starved by global top-20); skipped/failed subjects recorded in
+      counts; per-subject failure isolation (`partial`, no whole-run abort);
+      expired cache pruning + `get_latest_synthesis` fresh-only by default;
+      buy/sell-language suppression beyond prompt is deferred to investor
+      gate #33 / Discord #36.
 - [ ] **3.4 Content cache** — URL-hash keyed summary cache (skips re-summing
       unchanged content); hit-rate visible via owner `/status`.
 - [ ] **3.5 💰 P/L engine** — cost basis from myfund holdings (multiple

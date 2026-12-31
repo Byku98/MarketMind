@@ -17,7 +17,6 @@ from app.ai.budget import LlmNotConfiguredError
 from app.ai.synthesis import (
     SYNTHESIS_PROMPT_VERSION,
     SynthesisConfigError,
-    SynthesisResponseError,
     get_latest_synthesis,
     resolve_watchlist,
     run_synthesis,
@@ -28,6 +27,7 @@ from app.db.migrate import apply_migrations
 from app.scheduler.jobs import default_jobs
 from app.scheduler.registry import build_trigger
 from app.symbols.registry import upsert_symbol
+from app.symbols.seed import seed_catalog
 
 
 def _conn(tmp_path: Path):
@@ -117,6 +117,16 @@ def _seed_market_data(conn, now: datetime) -> None:
     conn.execute(
         "INSERT INTO prices (ticker, exchange, date, close, currency, source) VALUES ('WIG20', 'GPW', '2026-12-30', '2450.5', 'PLN', 'gpw_xls')"
     )
+    version = prefilter.DEFAULT_PREFILTER_CONFIG.version
+    for url_hash in ("a1", "a2"):
+        conn.execute(
+            """
+            INSERT INTO prefilter_verdicts
+                (url_hash, rule_set_version, decision, rule, score, decided_at)
+            VALUES (?, ?, 'kept', 'score', '0.8000', ?)
+            """,
+            (url_hash, version, now.isoformat(timespec="seconds")),
+        )
     conn.execute(
         "INSERT INTO fx_rates (date, base, quote, rate, source) VALUES ('2026-12-30', 'USD', 'PLN', '4.1821', 'nbp')"
     )
@@ -205,7 +215,7 @@ def test_run_synthesis_generates_and_caches_market_and_company(monkeypatch, tmp_
         assert conn.execute(
             "SELECT COUNT(*) FROM llm_calls WHERE task = 'synthesis' AND cost_est IS NOT NULL"
         ).fetchone()[0] == 2
-        stored_market = get_latest_synthesis(conn, "market", "market")
+        stored_market = get_latest_synthesis(conn, "market", "market", now=now)
         assert stored_market is not None
         assert stored_market["output"]["text"] == "Rynek w spokojnym nastroju"
         assert stored_market["output"]["key_points"] == ["WIG20 stabilnie"]
@@ -236,6 +246,17 @@ def test_run_synthesis_generates_and_caches_market_and_company(monkeypatch, tmp_
                 json.dumps({"relevance": 0.95, "sentiment": 0.4, "actionability": 0.8, "reason": "nowy"}),
             ),
         )
+        conn.execute(
+            """
+            INSERT INTO prefilter_verdicts
+                (url_hash, rule_set_version, decision, rule, score, decided_at)
+            VALUES ('a3', ?, 'kept', 'score', '0.9500', ?)
+            """,
+            (
+                prefilter.DEFAULT_PREFILTER_CONFIG.version,
+                now.isoformat(timespec="seconds"),
+            ),
+        )
         conn.commit()
         updated = run_synthesis(
             conn, settings=settings, client=client, now=now + timedelta(hours=2), watchlist=["PKOBP"]
@@ -248,7 +269,8 @@ def test_run_synthesis_generates_and_caches_market_and_company(monkeypatch, tmp_
             conn, settings=settings, client=client, now=now + timedelta(hours=8), watchlist=["PKOBP"]
         )
         assert expired.counts["calls"] == 2
-        assert conn.execute("SELECT COUNT(*) FROM synthesis_outputs").fetchone()[0] == 4
+        assert conn.execute("SELECT COUNT(*) FROM synthesis_outputs").fetchone()[0] == 2
+        assert get_latest_synthesis(conn, "market", "market", now=now + timedelta(hours=8)) is not None
     finally:
         conn.close()
 
@@ -289,13 +311,17 @@ def test_run_synthesis_rejects_bad_output_without_caching(monkeypatch, tmp_path)
             )
 
         client = httpx.Client(transport=httpx.MockTransport(handler))
-        with pytest.raises(SynthesisResponseError):
-            run_synthesis(
-                conn, settings=settings, client=client, now=now, watchlist=["PKOBP"]
-            )
+        outcome = run_synthesis(
+            conn, settings=settings, client=client, now=now, watchlist=["PKOBP"]
+        )
+        assert outcome.status == "partial"
+        assert outcome.counts["failed"] == 2
+        assert outcome.counts["market"]["status"] == "failed"
+        assert "SynthesisResponseError" in outcome.counts["market"]["reason"]
+        assert outcome.counts["companies"]["PKOBP"]["status"] == "failed"
         assert conn.execute("SELECT COUNT(*) FROM synthesis_outputs").fetchone()[0] == 0
-        # The failed call is still in the cost ledger.
-        assert conn.execute("SELECT COUNT(*) FROM llm_calls WHERE task='synthesis'").fetchone()[0] == 1
+        # Failed calls are still in the cost ledger.
+        assert conn.execute("SELECT COUNT(*) FROM llm_calls WHERE task='synthesis'").fetchone()[0] == 2
     finally:
         conn.close()
 
@@ -331,6 +357,254 @@ def test_watchlist_resolution_and_validation(monkeypatch, tmp_path):
         conn.commit()
         with pytest.raises(SynthesisConfigError):
             resolve_watchlist(conn, None)
+    finally:
+        conn.close()
+
+
+def test_market_input_uses_headline_indices_from_real_seed_and_gpw_date(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        seed_catalog(conn)
+        conn.commit()
+        # Fresher price row from another source must not blank the GPW index map.
+        conn.execute(
+            "INSERT INTO prices (ticker, exchange, date, close, currency, source) "
+            "VALUES ('WIG20', 'GPW', '2027-01-01', '9999', 'PLN', 'other_source')"
+        )
+        for ticker, close in (
+            ("WIG20", "2500.1"),
+            ("SWIG80", "4200.2"),
+            ("GPWB-B1Y3Y", "100.0"),
+            ("MWIG40TR", "5000.0"),
+        ):
+            conn.execute(
+                "INSERT INTO prices (ticker, exchange, date, close, currency, source) "
+                "VALUES (?, 'GPW', '2026-12-30', ?, 'PLN', 'gpw_xls')",
+                (ticker, close),
+            )
+        conn.commit()
+        payload = synthesis._market_input(conn, [])
+        assert payload["market_data"]["latest_price_date"] == "2026-12-30"
+        assert payload["market_data"]["indices"] == {
+            "WIG20": "2500.1",
+            "SWIG80": "4200.2",
+        }
+    finally:
+        conn.close()
+
+
+def test_holdings_watchlist_maps_real_myfund_tickers_with_seed(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        seed_catalog(conn)
+        conn.execute(
+            "INSERT INTO portfolios (source, external_id, name, base_currency, last_synced_at) "
+            "VALUES ('myfund', 'W1', 'W1', 'PLN', '2026-12-31T10:00:00+00:00')"
+        )
+        pid = conn.execute("SELECT id FROM portfolios").fetchone()["id"]
+        for ticker in ("PKO", "EDO_0436", "UNKNOWN_XYZ", "KGH"):
+            conn.execute(
+                "INSERT INTO holdings (portfolio_id, ticker, units, as_of) "
+                "VALUES (?, ?, '1', '2026-12-31')",
+                (pid, ticker),
+            )
+        conn.commit()
+        assert resolve_watchlist(conn, None) == ["KGHM", "PKOBP"]
+        # explicit [] disables settings/fallback chain
+        assert resolve_watchlist(conn, []) == []
+    finally:
+        conn.close()
+
+
+def test_triaged_pool_is_kept_fresh_and_company_pool_not_starved(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+        source_id = int(
+            conn.execute(
+                "INSERT INTO sources (kind, name, url, active) VALUES ('rss', 'bankier', 'https://x.test/rss', 1)"
+            ).lastrowid
+        )
+        upsert_symbol(conn, "PKOBP", "GPW", asset_class="stock", currency="PLN")
+        conn.execute(
+            "INSERT INTO settings (key, value_json, updated_at) VALUES ('prefilter_config', ?, ?)",
+            (
+                json.dumps(
+                    {
+                        "version": "pool-v1",
+                        "max_age_hours": 24,
+                        "min_score": 0.1,
+                        "source_weights": {"bankier": 1.0},
+                    }
+                ),
+                now.isoformat(),
+            ),
+        )
+
+        def add_article(url_hash: str, title: str, when: datetime, triage_json: str | None) -> None:
+            conn.execute(
+                """
+                INSERT INTO articles
+                    (url_hash, source_id, title, url, published_at, collected_at,
+                     summary, content, triage_json)
+                VALUES (?, ?, ?, ?, ?, ?, 's', ?, ?)
+                """,
+                (
+                    url_hash,
+                    source_id,
+                    title,
+                    f"https://x.test/{url_hash}",
+                    when.isoformat(timespec="seconds"),
+                    when.isoformat(timespec="seconds"),
+                    title,
+                    triage_json,
+                ),
+            )
+
+        triage_hi = json.dumps({"relevance": 0.95, "sentiment": 0, "actionability": 0.5})
+        # 22 high-relevance unrelated articles to push company news past top-20.
+        for i in range(22):
+            add_article(
+                f"other-{i:02d}",
+                f"Temat ogólny numer {i}",
+                now - timedelta(minutes=30 - i),
+                triage_hi,
+            )
+        add_article(
+            "pko-low",
+            "PKO BP zyskuje po wynikach",
+            now - timedelta(minutes=60),
+            json.dumps({"relevance": 0.2, "sentiment": 0.5, "actionability": 0.5}),
+        )
+        add_article(
+            "old",
+            "PKO BP stary artykuł",
+            now - timedelta(hours=100),
+            triage_hi,
+        )
+        add_article(
+            "rejected",
+            "PKO BP odrzucony przez prefilter",
+            now - timedelta(minutes=5),
+            triage_hi,
+        )
+        conn.commit()
+        config = prefilter.load_prefilter_config(conn)
+        prefilter.run_prefilter(conn, now=now, config=config)
+        conn.commit()
+        # Simulate rule flip for rejected article (verdict skipped, stale triage_json remains).
+        conn.execute(
+            "UPDATE prefilter_verdicts SET decision='skipped', rule='score' WHERE url_hash='rejected'"
+        )
+        conn.commit()
+
+        settings = _settings(monkeypatch)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            payload = json.loads(body["messages"][1]["content"])
+            if "symbol" in payload:
+                titles = [a["title"] for a in payload["articles"]]
+                assert "PKO BP zyskuje po wynikach" in titles
+                content = {"text": "company", "key_points": [], "risks": []}
+            else:
+                titles = [a["title"] for a in payload["articles"]]
+                assert "PKO BP stary artykuł" not in titles
+                assert "PKO BP odrzucony przez prefilter" not in titles
+                content = {"text": "market", "key_points": [], "risks": []}
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": json.dumps(content)}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                },
+            )
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        outcome = run_synthesis(
+            conn, settings=settings, client=client, now=now, watchlist=["PKOBP"]
+        )
+        assert outcome.status == "ok"
+        assert outcome.counts["calls"] == 2
+    finally:
+        conn.close()
+
+
+def test_one_failing_subject_does_not_block_others_and_open_tx_raises(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+        _seed_market_data(conn, now)
+        upsert_symbol(conn, "KGHM", "GPW", asset_class="stock", currency="PLN")
+        conn.execute(
+            "INSERT INTO prices (ticker, exchange, date, close, currency, source) "
+            "VALUES ('KGHM', 'GPW', '2026-12-30', '120.0', 'PLN', 'gpw_xls')"
+        )
+        conn.commit()
+        settings = _settings(monkeypatch)
+        calls = {"n": 0}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            payload = json.loads(body["messages"][1]["content"])
+            calls["n"] += 1
+            if payload.get("symbol", {}).get("ticker") == "KGHM":
+                content = "not json"
+                return httpx.Response(
+                    200,
+                    json={
+                        "choices": [{"message": {"content": content}}],
+                        "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {"text": "ok", "key_points": [], "risks": []}
+                                )
+                            }
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                },
+            )
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        outcome = run_synthesis(
+            conn,
+            settings=settings,
+            client=client,
+            now=now,
+            watchlist=["PKOBP", "KGHM", "UNKNOWN"],
+        )
+        assert outcome.status == "partial"
+        assert outcome.counts["failed"] == 1
+        assert outcome.counts["companies"]["PKOBP"]["status"] == "generated"
+        assert outcome.counts["companies"]["KGHM"]["status"] == "failed"
+        assert outcome.counts["companies"]["UNKNOWN"] == {
+            "status": "skipped",
+            "reason": "unknown_symbol",
+        }
+        assert outcome.counts["market"]["status"] == "generated"
+        assert calls["n"] == 3
+        assert conn.execute("SELECT COUNT(*) FROM llm_calls").fetchone()[0] == 3
+
+        # Open transaction contract: LlmBudgetError propagates (not swallowed).
+        conn.execute("DELETE FROM synthesis_outputs")  # cache empty, tx open
+        assert conn.in_transaction
+        with pytest.raises(budget.LlmBudgetError, match="open DB transaction"):
+            run_synthesis(
+                conn,
+                settings=settings,
+                client=client,
+                now=now + timedelta(hours=1),
+                watchlist=["PKOBP"],
+            )
+        conn.rollback()
     finally:
         conn.close()
 

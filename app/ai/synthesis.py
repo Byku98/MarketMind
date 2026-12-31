@@ -11,16 +11,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from app.ai.budget import LlmBudget, LlmNotConfiguredError
-from app.ai.prefilter import symbol_matches
+from app.ai.budget import (
+    LlmBudget,
+    LlmBudgetError,
+    LlmCallError,
+    LlmNotConfiguredError,
+)
+from app.ai.prefilter import load_prefilter_config, symbol_matches
 from app.config.settings import Settings, load_settings
-from app.scheduler.runner import JobOutcome
+from app.scheduler.runner import JobOutcome, redact_error_text
 
 SYNTHESIS_PROMPT_VERSION = "synthesis-v1"
 DEFAULT_MAX_ARTICLES = 20
@@ -29,6 +35,7 @@ DEFAULT_ARTICLE_EXCERPT_CHARS = 600
 MAX_WATCHLIST_SYMBOLS = 10
 MAX_KEY_POINTS = 10
 MAX_RISKS = 10
+HEADLINE_INDEX_TICKERS = ("WIG20", "WIG30", "WIG", "MWIG40", "SWIG80", "WIG140")
 
 MARKET_SYSTEM_PROMPT = (
     "You are MarketMind's synthesis analyst. Write a concise Polish-market "
@@ -110,22 +117,50 @@ def _parse_triage(row: sqlite3.Row) -> dict[str, Any] | None:
     return data
 
 
+def _article_dt(row: sqlite3.Row) -> datetime | None:
+    for value in (row["published_at"], row["collected_at"]):
+        if not value:
+            continue
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
+    return None
+
+
 def _triaged_articles(
-    conn: sqlite3.Connection, *, max_articles: int, excerpt_chars: int
+    conn: sqlite3.Connection,
+    *,
+    now: datetime,
+    max_age_hours: int,
+    excerpt_chars: int,
 ) -> list[dict[str, Any]]:
+    """Kept + current prefilter version + fresh + triaged articles only."""
+    config = load_prefilter_config(conn)
+    cutoff = now - timedelta(hours=max_age_hours)
     rows = conn.execute(
         """
         SELECT a.url_hash, a.title, a.summary, a.content, a.collected_at,
                a.published_at, a.triage_json, s.name AS source_name
         FROM articles AS a
         JOIN sources AS s ON s.id = a.source_id
+        JOIN prefilter_verdicts AS v ON v.url_hash = a.url_hash
         WHERE a.triage_json IS NOT NULL
+          AND v.decision = 'kept'
+          AND v.rule_set_version = ?
         ORDER BY a.collected_at DESC, a.url_hash ASC
         LIMIT 500
-        """
+        """,
+        (config.version,),
     ).fetchall()
     parsed: list[dict[str, Any]] = []
     for row in rows:
+        dt = _article_dt(row)
+        if dt is not None and dt < cutoff:
+            continue
         triage = _parse_triage(row)
         if triage is None:
             continue
@@ -149,7 +184,7 @@ def _triaged_articles(
             str(item["url_hash"]),
         )
     )
-    return parsed[:max_articles]
+    return parsed
 
 
 def _timestamp_key(value: str) -> float:
@@ -176,23 +211,31 @@ def _public_article(article: dict[str, Any]) -> dict[str, Any]:
 def _market_input(
     conn: sqlite3.Connection, articles: Sequence[dict[str, Any]]
 ) -> dict[str, Any]:
-    latest_price_date_row = conn.execute("SELECT MAX(date) FROM prices").fetchone()
+    latest_price_date_row = conn.execute(
+        "SELECT MAX(date) FROM prices WHERE source = 'gpw_xls'"
+    ).fetchone()
     latest_price_date = latest_price_date_row[0] if latest_price_date_row else None
     indices: dict[str, str] = {}
     if latest_price_date:
+        placeholders = ",".join("?" for _ in HEADLINE_INDEX_TICKERS)
         rows = conn.execute(
-            """
+            f"""
             SELECT p.ticker, p.close
             FROM prices AS p
             JOIN symbols AS s
               ON s.ticker = p.ticker AND s.exchange = p.exchange
-            WHERE p.source = 'gpw_xls' AND p.date = ? AND s.asset_class = 'index'
-            ORDER BY p.ticker
-            LIMIT 12
+            WHERE p.source = 'gpw_xls' AND p.date = ?
+              AND s.asset_class = 'index'
+              AND UPPER(p.ticker) IN ({placeholders})
             """,
-            (latest_price_date,),
+            (latest_price_date, *[t.upper() for t in HEADLINE_INDEX_TICKERS]),
         ).fetchall()
-        indices = {str(row["ticker"]): str(row["close"]) for row in rows if row["close"]}
+        by_ticker = {str(row["ticker"]).upper(): str(row["close"]) for row in rows if row["close"]}
+        indices = {
+            ticker: by_ticker[ticker]
+            for ticker in HEADLINE_INDEX_TICKERS
+            if ticker in by_ticker
+        }
     latest_fx_date_row = conn.execute(
         "SELECT MAX(date) FROM fx_rates WHERE source = 'nbp'"
     ).fetchone()
@@ -224,6 +267,8 @@ def _company_input(
     conn: sqlite3.Connection,
     symbol: sqlite3.Row,
     articles: Sequence[dict[str, Any]],
+    *,
+    max_articles: int,
 ) -> dict[str, Any]:
     prices = conn.execute(
         """
@@ -241,7 +286,7 @@ def _company_input(
             str(item.get("title", "")), str(item.get("_full_text", "")), {ticker}, 3
         )
     ]
-    relevant_public = [_public_article(item) for item in relevant]
+    relevant_public = [_public_article(item) for item in relevant[:max_articles]]
     return {
         "symbol": {
             "ticker": ticker,
@@ -288,19 +333,49 @@ def resolve_watchlist(conn: sqlite3.Connection, explicit: Sequence[str] | None) 
         return normalized[:MAX_WATCHLIST_SYMBOLS]
     if explicit is not None:
         return []
-    # Fallback: owner holdings that map to active stock symbols.
-    rows = conn.execute(
+    # Fallback: owner holdings resolved to active stock symbols (myfund
+    # mappings -> compact exact -> unique stock ticker prefix, e.g. PKO ->
+    # PKOBP; real myfund tickers like PKO/EDO_0436 no longer silently die).
+    stock_tickers = {
+        str(row["ticker"]).upper()
+        for row in conn.execute(
+            "SELECT ticker FROM symbols WHERE active = 1 AND asset_class = 'stock'"
+        ).fetchall()
+    }
+    myfund_map: dict[str, str] = {}
+    for row in conn.execute(
         """
-        SELECT DISTINCT UPPER(h.ticker) AS ticker
-        FROM holdings AS h
-        JOIN symbols AS s ON s.ticker = UPPER(h.ticker)
-        WHERE s.active = 1 AND s.asset_class = 'stock'
-        ORDER BY ticker
-        LIMIT ?
-        """,
-        (MAX_WATCHLIST_SYMBOLS,),
-    ).fetchall()
-    return [str(row["ticker"]) for row in rows]
+        SELECT m.source_symbol, s.ticker
+        FROM symbol_mappings AS m
+        JOIN symbols AS s ON s.id = m.symbol_id
+        WHERE m.source = 'myfund' AND m.active = 1
+          AND s.active = 1 AND s.asset_class = 'stock'
+        """
+    ).fetchall():
+        symbol = str(row["ticker"]).upper()
+        raw_source = str(row["source_symbol"])
+        myfund_map[raw_source.strip().upper()] = symbol
+        myfund_map[re.sub(r"[^A-Za-z0-9]", "", raw_source).upper()] = symbol
+    resolved_list: list[str] = []
+    for row in conn.execute("SELECT DISTINCT ticker FROM holdings ORDER BY ticker").fetchall():
+        raw = str(row["ticker"] or "").strip().upper()
+        compact = re.sub(r"[^A-Za-z0-9]", "", raw)
+        if not compact:
+            continue
+        resolved = myfund_map.get(raw) or myfund_map.get(compact)
+        if resolved is None and compact in stock_tickers:
+            resolved = compact
+        if resolved is None:
+            matches = sorted(
+                t for t in stock_tickers if t.startswith(compact) or compact.startswith(t)
+            )
+            if len(matches) == 1:
+                resolved = matches[0]
+        if resolved and resolved not in resolved_list:
+            resolved_list.append(resolved)
+        if len(resolved_list) >= MAX_WATCHLIST_SYMBOLS:
+            break
+    return resolved_list
 
 
 def _sum_cost(costs: Sequence[str | None]) -> str | None:
@@ -384,17 +459,44 @@ def _store_output(
     conn.commit()
 
 
+def prune_expired_synthesis(conn: sqlite3.Connection, now: datetime | None = None) -> int:
+    """Delete expired synthesis cache rows; returns removed count."""
+    if conn.in_transaction:
+        return 0
+    now_iso = _iso(now or datetime.now(UTC))
+    cur = conn.execute(
+        "DELETE FROM synthesis_outputs WHERE expires_at <= ?", (now_iso,)
+    )
+    removed = int(cur.rowcount or 0)
+    if removed:
+        conn.commit()
+    else:
+        conn.rollback()
+    return removed
+
+
 def get_latest_synthesis(
-    conn: sqlite3.Connection, kind: str, subject: str
+    conn: sqlite3.Connection,
+    kind: str,
+    subject: str,
+    *,
+    now: datetime | None = None,
+    include_expired: bool = False,
 ) -> dict[str, Any] | None:
-    """Return newest stored synthesis output for a kind/subject (any hash/TTL)."""
+    """Return newest stored synthesis output (fresh by default)."""
+    now_iso = _iso(now or datetime.now(UTC))
+    expiry_clause = "" if include_expired else " AND expires_at > ?"
+    params: list[Any] = [kind, subject, SYNTHESIS_PROMPT_VERSION]
+    if not include_expired:
+        params.append(now_iso)
     row = conn.execute(
-        """
+        f"""
         SELECT * FROM synthesis_outputs
         WHERE kind = ? AND subject = ? AND prompt_version = ?
+        {expiry_clause}
         ORDER BY created_at DESC, id DESC LIMIT 1
         """,
-        (kind, subject, SYNTHESIS_PROMPT_VERSION),
+        params,
     ).fetchone()
     if row is None:
         return None
@@ -443,37 +545,65 @@ def run_synthesis(
     """Generate/cached market summary + company analyses from triaged data."""
     now = now or datetime.now(UTC)
     now_iso = _iso(now)
-    articles = _triaged_articles(conn, max_articles=max_articles, excerpt_chars=excerpt_chars)
-    market_payload = _market_input(conn, articles)
+    prune_expired_synthesis(conn, now)
+    prefilter_config = load_prefilter_config(conn)
+    all_triaged = _triaged_articles(
+        conn,
+        now=now,
+        max_age_hours=prefilter_config.max_age_hours,
+        excerpt_chars=excerpt_chars,
+    )
+    market_payload = _market_input(conn, all_triaged[:max_articles])
     has_market_data = bool(
         market_payload["articles"]
         or market_payload["market_data"]["indices"]
         or market_payload["market_data"]["fx_pln"]
     )
-    watch = resolve_watchlist(conn, watchlist)
-    company_payloads: dict[str, dict[str, Any]] = {}
-    for ticker in watch:
-        symbol = conn.execute(
-            "SELECT * FROM symbols WHERE ticker = ? AND active = 1",
-            (ticker,),
-        ).fetchone()
-        if symbol is None:
-            continue
-        payload = _company_input(conn, symbol, articles)
-        if not payload["articles"] and not payload["prices"]:
-            continue
-        company_payloads[ticker] = payload
-
     counts: dict[str, Any] = {
         "prompt_version": SYNTHESIS_PROMPT_VERSION,
         "market": {"status": "skipped"},
         "companies": {},
         "calls": 0,
         "cache_hits": 0,
+        "failed": 0,
         "tokens_in": 0,
         "tokens_out": 0,
         "cost_est": None,
     }
+    watch = resolve_watchlist(conn, watchlist)
+    company_payloads: dict[str, dict[str, Any]] = {}
+    for ticker in watch:
+        symbol = conn.execute(
+            """
+            SELECT * FROM symbols
+            WHERE ticker = ? AND active = 1
+            ORDER BY CASE WHEN exchange = 'GPW' THEN 0 ELSE 1 END, exchange
+            LIMIT 1
+            """,
+            (ticker.upper(),),
+        ).fetchone()
+        if symbol is None:
+            counts["companies"][ticker] = {
+                "status": "skipped",
+                "reason": "unknown_symbol",
+            }
+            continue
+        if str(symbol["asset_class"] or "") != "stock":
+            counts["companies"][ticker] = {
+                "status": "skipped",
+                "reason": "not_company",
+            }
+            continue
+        payload = _company_input(
+            conn, symbol, all_triaged, max_articles=max_articles
+        )
+        if not payload["articles"] and not payload["prices"]:
+            counts["companies"][ticker] = {
+                "status": "skipped",
+                "reason": "no_data",
+            }
+            continue
+        company_payloads[ticker] = payload
     work: list[tuple[str, str, dict[str, Any], list[dict[str, str]]]] = []
     if has_market_data:
         market_hash = _input_hash(market_payload)
@@ -520,43 +650,54 @@ def run_synthesis(
     model = settings.llm_model_synth or ""
 
     costs: list[str | None] = []
+    failures = 0
     for key, subject, payload, messages in work:
         input_hash = _input_hash(payload)
-        response = gateway.chat(
-            task="synthesis",
-            model=model,
-            messages=messages,
-            temperature=0.2,
-            max_tokens=2000,
-        )
-        output = parse_synthesis_response(response.content)
         kind = "market" if key == "market" else "company"
-        _store_output(
-            conn,
-            kind=kind,
-            subject=subject,
-            input_hash=input_hash,
-            model=response.model,
-            output=output,
-            now=now,
-            ttl_hours=cache_ttl_hours,
-        )
+        try:
+            response = gateway.chat(
+                task="synthesis",
+                model=model,
+                messages=messages,
+                temperature=0.2,
+                max_tokens=2000,
+            )
+            output = parse_synthesis_response(response.content)
+            _store_output(
+                conn,
+                kind=kind,
+                subject=subject,
+                input_hash=input_hash,
+                model=response.model,
+                output=output,
+                now=now,
+                ttl_hours=cache_ttl_hours,
+            )
+        except Exception as exc:  # noqa: BLE001 - per-subject isolation
+            if isinstance(exc, LlmBudgetError) and not isinstance(exc, LlmCallError):
+                raise
+            failures += 1
+            reason = redact_error_text(f"{type(exc).__name__}: {exc}")[:300]
+            entry = {"status": "failed", "input_hash": input_hash, "reason": reason}
+            if kind == "market":
+                counts["market"] = entry
+            else:
+                counts["companies"][subject] = entry
+            continue
         counts["calls"] += 1
         counts["tokens_in"] += response.tokens_in
         counts["tokens_out"] += response.tokens_out
         costs.append(response.cost_est)
+        entry = {"status": "generated", "input_hash": input_hash}
         if kind == "market":
-            counts["market"] = {
-                "status": "generated",
-                "input_hash": input_hash,
-            }
+            counts["market"] = entry
         else:
-            counts["companies"][subject] = {
-                "status": "generated",
-                "input_hash": input_hash,
-            }
+            counts["companies"][subject] = entry
+    counts["failed"] = failures
     counts["cost_est"] = _sum_cost(costs)
-    return JobOutcome(counts=counts, status="ok")
+    return JobOutcome(
+        counts=counts, status="partial" if failures else "ok"
+    )
 
 
 def collect_synthesis_job(conn: sqlite3.Connection) -> JobOutcome:

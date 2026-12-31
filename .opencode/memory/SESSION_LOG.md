@@ -31,7 +31,18 @@ Format per entry:
 - Tests: `tests/test_synthesis.py` (triaged-only prompt payload, market +
   company generation/costs, cache hit/input change/TTL expiry, invalid
   output, empty skip/missing config, watchlist resolution, job
-  registration); migration tests 0005; **116 passed**; ruff clean.
+  registration); review-fix tests: real seed headline indices + gpw_xls date
+  scoping, holdings PKO→PKOBP mapping, rejected/stale triaged exclusion +
+  company pool beyond top-20, per-subject failure isolation + open-tx
+  LlmBudgetError propagation, expired cache pruning; migration tests 0005;
+  **116 passed**; ruff clean.
+- Review FAIL fixes: market summary uses only headline indices
+  (WIG20/WIG30/WIG/MWIG40/SWIG80/WIG140) at latest gpw_xls date; watchlist
+  fallback resolves real myfund holdings (mapping/compact/unique prefix);
+  synthesis pool requires prefilter kept+current-version+fresh; full triaged
+  pool used per company; skipped/failed company statuses in counts;
+  per-subject failure isolation (partial); expired cache pruning +
+  `get_latest_synthesis` fresh-only by default; docs count/config fixed.
 - Docs: roadmap 3.3 checked, architecture module/DB sketch/scheduler rows,
   TODO index.
 
