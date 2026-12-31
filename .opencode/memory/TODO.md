@@ -41,6 +41,11 @@ criteria; this file lists issue numbers and current state. Project board:
   `LLM_PRICE_OUTPUT_PER_MTOK`) to server `backend/.env` before triage runs;
   otherwise `triage` job fails fast with `LlmNotConfiguredError` (prefilter
   still runs) — tracked in #24.
+- **Pending for real Discord delivery smoke (#36):** add either
+  `DISCORD_DAILY_BRIEFING_WEBHOOK` (owner/legacy single channel) or
+  `DISCORD_BOT_TOKEN` + `DISCORD_CHANNEL_ROUTES` JSON to server
+  `backend/.env`; then deploy a Phase 3 release and verify a real briefing
+  delivery; failures alert on the same channel — tracked in #24/#36.
 - Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
   prefix is reserved for priority labels (`P1`/`P2`/`P3`).
 - No admin panel/admin login (ADR 0008): operator tokens, LLMs, models, MCPs,
@@ -71,7 +76,11 @@ criteria; this file lists issue numbers and current state. Project board:
 ## Open — Phase 3
 
 - [ ] #17 — AI intelligence (enhancement, P1; backlog) — umbrella; sub-issues
-      #28–#36 (roadmap 3.1–3.9; #32/#33 carry the 💰 investor gate)
+      #28–#36 (roadmap 3.1–3.9; #32/#33 carry the 💰 investor gate); done
+      2026-12-31: #28 prefilter, #29 triage, #30 synthesis, #31 content cache,
+      #35 briefing composer
+- [ ] #36 — Phase 3.9 Discord delivery (enhancement, P1; code merged, live
+      Discord smoke pending Discord env + release) — sub of #17
 
 ## Open — Phase 4 (sanitized public showcase only)
 

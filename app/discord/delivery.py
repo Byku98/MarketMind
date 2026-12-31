@@ -3,10 +3,14 @@
 Bot REST delivery to fixed channel routes (`DISCORD_BOT_TOKEN` +
 `DISCORD_CHANNEL_ROUTES` JSON map); owner/legacy single-channel webhook
 fallback (`DISCORD_DAILY_BRIEFING_WEBHOOK`) only when no bot routing is
-configured. Handles 2000-char message chunking, 429 retry_after, 5xx/network
-backoff retries, and alerts on the same channel (or fallback webhook) when a
-briefing cannot be delivered. Delivery status/attempts/error are persisted
-in `briefings`; secrets never appear in errors or stored rows.
+configured. Handles 1900 UTF-16-unit message chunking, 429 retry_after,
+5xx/network exponential backoff retries, same-channel failure alerts (with
+owner-webhook fallback; revisit for Phase 6 multi-tenant isolation), and
+sweeps earlier pending/failed rows (failed rows are retryable while
+`delivery_attempts < max_delivery_attempts`). Secrets never appear in errors
+or stored rows. A mid-chunk failure may leave an earlier chunk posted; the
+alert wording says the briefing "(may be incomplete or missing)" and failed
+rows can be retried.
 """
 
 from __future__ import annotations
@@ -27,41 +31,45 @@ from app.scheduler.runner import JobOutcome, redact_error_text
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
 WARSAW = ZoneInfo("Europe/Warsaw")
-MAX_MESSAGE_CHARS = 1900  # safety margin under Discord's 2000-char limit
+MAX_MESSAGE_CHARS = 1900  # UTF-16 units, safety margin under Discord's 2000
+DEFAULT_MAX_DELIVERY_ATTEMPTS = 5
 ALERT_PREFIX = "⚠️ **Briefing delivery issue**"
-ALERT_SUFFIX = "Please check MarketMind logs; the briefing was not delivered to this channel."
+ALERT_SUFFIX = (
+    "The briefing may be incomplete or missing from this channel. "
+    "Please check MarketMind logs."
+)
 
 
 class DiscordDeliveryError(Exception):
-    """Base delivery error (never contains tokens)."""
+    """Base delivery error (never contains tokens); exposes attempt count."""
+
+    def __init__(self, message: str, *, attempts: int = 0) -> None:
+        super().__init__(message)
+        self.attempts = attempts
 
 
 class DiscordNotConfiguredError(DiscordDeliveryError):
     """No bot routing or webhook configured for pending briefings."""
 
 
-def _utcnow() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+def _utf16_units(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
 
 
 def _chunks(text: str, limit: int = MAX_MESSAGE_CHARS) -> list[str]:
-    if len(text) <= limit:
+    if _utf16_units(text) <= limit:
         return [text]
     chunks: list[str] = []
     current = ""
-    for line in text.splitlines(keepends=True):
-        if len(line) > limit:
-            if current:
-                chunks.append(current)
-                current = ""
-            for i in range(0, len(line), limit):
-                chunks.append(line[i : i + limit])
-            continue
-        if len(current) + len(line) > limit and current:
+    current_units = 0
+    for char in text:
+        units = _utf16_units(char)
+        if current and current_units + units > limit:
             chunks.append(current)
-            current = line
-        else:
-            current += line
+            current = ""
+            current_units = 0
+        current += char
+        current_units += units
     if current:
         chunks.append(current)
     return chunks or [text[:limit]]
@@ -69,7 +77,7 @@ def _chunks(text: str, limit: int = MAX_MESSAGE_CHARS) -> list[str]:
 
 def _parse_routes(settings: Settings, routes: dict[str, str] | None) -> dict[str, str]:
     if routes is not None:
-        return dict(routes)
+        return {str(k).lstrip("#"): str(v).strip() for k, v in routes.items() if str(v).strip()}
     raw = (settings.discord_channel_routes or "").strip()
     if not raw:
         return {}
@@ -79,7 +87,11 @@ def _parse_routes(settings: Settings, routes: dict[str, str] | None) -> dict[str
         raise DiscordDeliveryError(f"DISCORD_CHANNEL_ROUTES is not valid JSON: {exc}") from None
     if not isinstance(data, dict):
         raise DiscordDeliveryError("DISCORD_CHANNEL_ROUTES must be a JSON object")
-    return {str(k).lstrip("#"): str(v) for k, v in data.items() if str(v).strip()}
+    return {
+        str(k).lstrip("#"): str(v).strip()
+        for k, v in data.items()
+        if str(v).strip()
+    }
 
 
 def _post_with_retry(
@@ -92,7 +104,7 @@ def _post_with_retry(
     sleep: Callable[[float], None],
     base_backoff: float,
 ) -> int:
-    """POST one Discord message chunk with 429/5xx/network retry; return attempts."""
+    """POST one Discord message; return attempts; raise with exact attempts."""
     attempts = 0
     last_error = "delivery failed"
     for attempt in range(1, max_retries + 2):
@@ -110,10 +122,11 @@ def _post_with_retry(
         if response.status_code == 429:
             retry_after = 0.0
             header_value = response.headers.get("retry-after")
-            try:
-                retry_after = float(header_value) if header_value else 0.0
-            except ValueError:
-                retry_after = 0.0
+            if header_value:
+                try:
+                    retry_after = float(header_value)
+                except ValueError:
+                    retry_after = 0.0
             if not retry_after:
                 try:
                     body = response.json()
@@ -135,7 +148,7 @@ def _post_with_retry(
         last_error = f"HTTP {response.status_code}"
         break
     raise DiscordDeliveryError(
-        f"{last_error}; attempts={attempts}"[:500]
+        f"{last_error}; attempts={attempts}"[:500], attempts=attempts
     )
 
 
@@ -153,49 +166,91 @@ def _send_message(
     total_attempts = 0
     chunks = _chunks(text)
     for chunk in chunks:
-        total_attempts += _post_with_retry(
-            client=client,
-            url=url,
-            headers=headers,
-            content=chunk,
-            max_retries=max_retries,
-            sleep=sleep,
-            base_backoff=base_backoff,
-        )
+        try:
+            attempts = _post_with_retry(
+                client=client,
+                url=url,
+                headers=headers,
+                content=chunk,
+                max_retries=max_retries,
+                sleep=sleep,
+                base_backoff=base_backoff,
+            )
+        except DiscordDeliveryError as exc:
+            raise DiscordDeliveryError(
+                str(exc), attempts=total_attempts + max(exc.attempts, 1)
+            ) from None
+        total_attempts += attempts
     return len(chunks), total_attempts
 
 
-def _update_briefing(
+def _alert_target(
+    *,
+    client: httpx.Client,
+    preferred_url: str | None,
+    preferred_headers: dict[str, str],
+    webhook_url: str | None,
+    text: str,
+    sleep: Callable[[float], None],
+    base_backoff: float,
+) -> bool:
+    """Alert on same channel first, then optional webhook fallback."""
+    if preferred_url:
+        try:
+            _send_message(
+                client=client,
+                url=preferred_url,
+                headers=preferred_headers,
+                text=text,
+                max_retries=1,
+                sleep=sleep,
+                base_backoff=base_backoff,
+            )
+            return True
+        except DiscordDeliveryError:
+            pass
+    if webhook_url and webhook_url != preferred_url:
+        try:
+            _send_message(
+                client=client,
+                url=webhook_url,
+                headers={"Content-Type": "application/json"},
+                text=text,
+                max_retries=1,
+                sleep=sleep,
+                base_backoff=base_backoff,
+            )
+            return True
+        except DiscordDeliveryError:
+            pass
+    return False
+
+
+def _update_briefings(
     conn: sqlite3.Connection,
-    row_ids: list[int],
+    rows: list[sqlite3.Row],
     *,
     status: str,
     delivered_at: str | None,
     error: str | None,
     attempts_delta: int,
 ) -> None:
-    if not row_ids:
+    if not rows:
         return
-    placeholders = ",".join("?" for _ in row_ids)
-    conn.execute(
-        f"""
-        UPDATE briefings
-        SET status = ?,
-            delivered_at = ?,
-            delivery_error = ?,
-            delivery_attempts = delivery_attempts + ?
-        WHERE id IN ({placeholders})
-        """,
-        [status, delivered_at, error, attempts_delta, *row_ids],
-    )
+    for row in rows:
+        conn.execute(
+            """
+            UPDATE briefings
+            SET status = ?, delivered_at = ?, delivery_error = ?,
+                delivery_attempts = delivery_attempts + ?
+            WHERE id = ?
+            """,
+            (status, delivered_at, error, attempts_delta, int(row["id"])),
+        )
     conn.commit()
 
 
-def _target_date(
-    now: datetime, day: date | None
-) -> str:
-    if isinstance(day, datetime):  # pragma: no cover - defensive
-        return day.astimezone(WARSAW).date().isoformat()
+def _target_date(now: datetime, day: date | None) -> str:
     return (day or now.astimezone(WARSAW).date()).isoformat()
 
 
@@ -206,30 +261,49 @@ def deliver_briefings(
     client: httpx.Client | None = None,
     now: datetime | None = None,
     day: date | None = None,
+    sweep_backlog: bool | None = None,
     channel_routes: dict[str, str] | None = None,
     webhook_url: str | None = None,
     max_retries: int = 3,
-    base_backoff_seconds: float = 1.0,
+    base_backoff_seconds: float = 5.0,
+    max_delivery_attempts: int = DEFAULT_MAX_DELIVERY_ATTEMPTS,
     sleep: Callable[[float], None] = time.sleep,
 ) -> JobOutcome:
-    """Deliver pending `composed`/`empty` briefing rows for the target date."""
+    """Deliver pending/failed briefing rows; sweep earlier rows by default."""
     now = now or datetime.now(UTC)
     now_iso = now.isoformat(timespec="seconds")
     target_date = _target_date(now, day)
-    rows = conn.execute(
-        """
-        SELECT id, date, channel, payload_json, status
-        FROM briefings
-        WHERE date = ? AND status IN ('composed', 'empty')
-        ORDER BY id
-        """,
-        (target_date,),
-    ).fetchall()
+    effective_sweep = (day is None) if sweep_backlog is None else sweep_backlog
+    retryable = (
+        "(status IN ('composed', 'empty') OR "
+        "(status = 'failed' AND delivery_attempts < ?))"
+    )
+    if effective_sweep:
+        rows = conn.execute(
+            f"""
+            SELECT id, date, channel, payload_json, status, delivery_attempts
+            FROM briefings
+            WHERE {retryable} AND date <= ?
+            ORDER BY date ASC, id ASC
+            """,
+            (max_delivery_attempts, target_date),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            f"""
+            SELECT id, date, channel, payload_json, status, delivery_attempts
+            FROM briefings
+            WHERE {retryable} AND date = ?
+            ORDER BY id ASC
+            """,
+            (max_delivery_attempts, target_date),
+        ).fetchall()
     counts: dict[str, Any] = {
         "date": target_date,
         "mode": None,
         "pending": len(rows),
         "sent": 0,
+        "late_sent": 0,
         "failed": 0,
         "alerts_sent": 0,
         "chunks": 0,
@@ -254,19 +328,32 @@ def deliver_briefings(
     try:
         if use_bot:
             counts["mode"] = "bot"
+            if webhook:
+                counts["webhook_fallback_configured"] = True
             headers = {"Authorization": f"Bot {bot_token}", "Content-Type": "application/json"}
             for row in rows:
                 channel = str(row["channel"]).lstrip("#")
                 payload = json.loads(row["payload_json"]) if row["payload_json"] else {}
                 text = str(payload.get("text") or "").strip() or f"Briefing {row['date']} {channel}"
-                route = routes.get(channel) or routes.get(f"#{channel}")
+                route = routes.get(channel)
                 if not route:
                     error = f"no channel route for {channel}"
-                    _update_briefing(
-                        conn, [int(row["id"])], status="failed", delivered_at=None,
-                        error=error, attempts_delta=0,
+                    _update_briefings(
+                        conn, [row], status="failed", delivered_at=None,
+                        error=error, attempts_delta=1,
                     )
                     counts["failed"] += 1
+                    alert_text = f"{ALERT_PREFIX} — `#{channel}` ({row['date']}).\n{ALERT_SUFFIX}"
+                    if _alert_target(
+                        client=http,
+                        preferred_url=None,
+                        preferred_headers=headers,
+                        webhook_url=webhook or None,
+                        text=alert_text,
+                        sleep=sleep,
+                        base_backoff=base_backoff_seconds,
+                    ):
+                        counts["alerts_sent"] += 1
                     continue
                 url = f"{DISCORD_API_BASE}/channels/{route}/messages"
                 try:
@@ -281,54 +368,49 @@ def deliver_briefings(
                     )
                 except DiscordDeliveryError as exc:
                     error = redact_error_text(str(exc))[:500]
-                    _update_briefing(
-                        conn, [int(row["id"])], status="failed", delivered_at=None,
-                        error=error, attempts_delta=max_retries + 1,
+                    actual_attempts = max(exc.attempts, 1)
+                    _update_briefings(
+                        conn, [row], status="failed", delivered_at=None,
+                        error=error, attempts_delta=actual_attempts,
                     )
                     counts["failed"] += 1
-                    # Alert on the same channel; fallback to webhook if set.
+                    counts["attempts"] += actual_attempts
                     alert_text = f"{ALERT_PREFIX} — `#{channel}` ({row['date']}).\n{ALERT_SUFFIX}"
-                    try:
-                        _send_message(
-                            client=http,
-                            url=url,
-                            headers=headers,
-                            text=alert_text,
-                            max_retries=1,
-                            sleep=sleep,
-                            base_backoff=base_backoff_seconds,
-                        )
+                    if _alert_target(
+                        client=http,
+                        preferred_url=url,
+                        preferred_headers=headers,
+                        webhook_url=webhook or None,
+                        text=alert_text,
+                        sleep=sleep,
+                        base_backoff=base_backoff_seconds,
+                    ):
                         counts["alerts_sent"] += 1
-                    except DiscordDeliveryError:
-                        if webhook:
-                            try:
-                                _send_message(
-                                    client=http,
-                                    url=webhook,
-                                    headers={"Content-Type": "application/json"},
-                                    text=alert_text,
-                                    max_retries=1,
-                                    sleep=sleep,
-                                    base_backoff=base_backoff_seconds,
-                                )
-                                counts["alerts_sent"] += 1
-                            except DiscordDeliveryError:
-                                pass
                     continue
-                _update_briefing(
-                    conn, [int(row["id"])], status="sent", delivered_at=now_iso,
+                _update_briefings(
+                    conn, [row], status="sent", delivered_at=now_iso,
                     error=None, attempts_delta=attempts,
                 )
                 counts["sent"] += 1
                 counts["chunks"] += n_chunks
                 counts["attempts"] += attempts
+                if str(row["date"]) != target_date:
+                    counts["late_sent"] += 1
         else:
             counts["mode"] = "webhook"
+            if bot_token and not routes:
+                counts["config_warning"] = (
+                    "DISCORD_BOT_TOKEN set without channel routes; using webhook fallback"
+                )
             ordered = sorted(
                 rows,
-                key=lambda r: CHANNELS.index(str(r["channel"]))
-                if str(r["channel"]) in CHANNELS
-                else len(CHANNELS),
+                key=lambda r: (
+                    str(r["date"]),
+                    CHANNELS.index(str(r["channel"]))
+                    if str(r["channel"]) in CHANNELS
+                    else len(CHANNELS),
+                    int(r["id"]),
+                ),
             )
             texts: list[str] = []
             for row in ordered:
@@ -337,7 +419,7 @@ def deliver_briefings(
                 if text:
                     texts.append(text)
             combined = "\n\n---\n\n".join(texts) if texts else f"Briefing {target_date}"
-            ids = [int(row["id"]) for row in rows]
+            _update_ids = ordered
             headers = {"Content-Type": "application/json"}
             try:
                 n_chunks, attempts = _send_message(
@@ -351,33 +433,35 @@ def deliver_briefings(
                 )
             except DiscordDeliveryError as exc:
                 error = redact_error_text(str(exc))[:500]
-                _update_briefing(
-                    conn, ids, status="failed", delivered_at=None, error=error,
-                    attempts_delta=max_retries + 1,
+                actual_attempts = max(exc.attempts, 1)
+                _update_briefings(
+                    conn, list(_update_ids), status="failed", delivered_at=None,
+                    error=error, attempts_delta=actual_attempts,
                 )
                 counts["failed"] = len(rows)
+                counts["attempts"] += actual_attempts
                 alert_text = f"{ALERT_PREFIX} — {target_date}.\n{ALERT_SUFFIX}"
-                try:
-                    _send_message(
-                        client=http,
-                        url=webhook,
-                        headers=headers,
-                        text=alert_text,
-                        max_retries=1,
-                        sleep=sleep,
-                        base_backoff=base_backoff_seconds,
-                    )
+                if _alert_target(
+                    client=http,
+                    preferred_url=webhook,
+                    preferred_headers=headers,
+                    webhook_url=None,
+                    text=alert_text,
+                    sleep=sleep,
+                    base_backoff=base_backoff_seconds,
+                ):
                     counts["alerts_sent"] += 1
-                except DiscordDeliveryError:
-                    pass
             else:
-                _update_briefing(
-                    conn, ids, status="sent", delivered_at=now_iso, error=None,
-                    attempts_delta=attempts,
+                _update_briefings(
+                    conn, list(_update_ids), status="sent", delivered_at=now_iso,
+                    error=None, attempts_delta=attempts,
                 )
                 counts["sent"] = len(rows)
                 counts["chunks"] = n_chunks
                 counts["attempts"] = attempts
+                counts["late_sent"] = sum(
+                    1 for row in ordered if str(row["date"]) != target_date
+                )
     finally:
         if own_client:
             http.close()
@@ -386,5 +470,5 @@ def deliver_briefings(
 
 
 def deliver_briefings_job(conn: sqlite3.Connection) -> JobOutcome:
-    """Scheduled job entry: deliver pending briefings for today."""
+    """Scheduled job entry: deliver pending briefings for today + backlog sweep."""
     return deliver_briefings(conn)

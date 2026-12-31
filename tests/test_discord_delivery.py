@@ -15,6 +15,7 @@ from app.config.settings import Settings
 from app.db.connection import connect
 from app.db.migrate import apply_migrations
 from app.discord import delivery
+from app.scheduler import runner
 from app.scheduler.jobs import default_jobs
 from app.scheduler.registry import build_trigger
 
@@ -256,6 +257,270 @@ def test_delivery_no_pending_skips_config_and_missing_config_raises(monkeypatch,
             delivery.deliver_briefings(
                 conn, settings=bad, now=now, day=date(2026, 12, 31)
             )
+    finally:
+        conn.close()
+
+
+def test_webhook_failure_marks_all_failed_and_alert_is_swallowed(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 19, 10, tzinfo=UTC)
+        _briefing(conn, date_str="2026-12-31", channel="daily", text="Daily")
+        _briefing(conn, date_str="2026-12-31", channel="stocks", text="Stocks")
+        settings = _settings(
+            monkeypatch, DISCORD_DAILY_BRIEFING_WEBHOOK="https://discord.test/webhook/fail"
+        )
+        calls: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(json.loads(request.content))
+            return httpx.Response(500, text="down")
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        outcome = delivery.deliver_briefings(
+            conn,
+            settings=settings,
+            client=client,
+            now=now,
+            day=date(2026, 12, 31),
+            max_retries=1,
+            sleep=lambda _: None,
+        )
+        assert outcome.status == "partial"
+        assert outcome.counts["failed"] == 2
+        assert outcome.counts["sent"] == 0
+        assert outcome.counts["alerts_sent"] == 0  # alert also failed, swallowed
+        assert len(calls) == 4  # 2 delivery attempts + 2 alert attempts
+        rows = conn.execute("SELECT * FROM briefings").fetchall()
+        assert all(row["status"] == "failed" for row in rows)
+        assert all(row["delivery_attempts"] == 2 for row in rows)
+        assert all(row["delivery_error"] and "HTTP 500" in row["delivery_error"] for row in rows)
+    finally:
+        conn.close()
+
+
+def test_bot_alert_fallback_to_webhook_and_missing_route_alert(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 19, 10, tzinfo=UTC)
+        _briefing(conn, date_str="2026-12-31", channel="stocks", text="Stocks")
+        _briefing(conn, date_str="2026-12-31", channel="etfs", text="ETFs")
+        settings = _settings(
+            monkeypatch,
+            DISCORD_BOT_TOKEN="SECRET-BOT",
+            DISCORD_CHANNEL_ROUTES='{"stocks":"555"}',  # etfs has no route
+            DISCORD_DAILY_BRIEFING_WEBHOOK="https://discord.test/webhook/alert",
+        )
+        calls: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append({"url": str(request.url), "content": json.loads(request.content)["content"]})
+            if request.url.host == "discord.com":
+                return httpx.Response(500, text="discord down")
+            return httpx.Response(204)
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        outcome = delivery.deliver_briefings(
+            conn,
+            settings=settings,
+            client=client,
+            now=now,
+            day=date(2026, 12, 31),
+            max_retries=0,
+            sleep=lambda _: None,
+        )
+        assert outcome.status == "partial"
+        assert outcome.counts["mode"] == "bot"  # bot preferred over webhook
+        assert outcome.counts["failed"] == 2
+        assert outcome.counts["alerts_sent"] == 2
+        rows = {
+            r["channel"]: r for r in conn.execute("SELECT * FROM briefings").fetchall()
+        }
+        assert rows["stocks"]["status"] == "failed"
+        assert rows["etfs"]["status"] == "failed"
+        assert "no channel route" in rows["etfs"]["delivery_error"]
+        assert rows["etfs"]["delivery_attempts"] == 1
+        webhook_alerts = [c for c in calls if "webhook/alert" in c["url"]]
+        assert len(webhook_alerts) == 2
+        assert all("Briefing delivery issue" in c["content"] for c in webhook_alerts)
+    finally:
+        conn.close()
+
+
+def test_date_scoping_explicit_day_and_scheduler_backlog_sweep(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 19, 10, tzinfo=UTC)
+        _briefing(conn, date_str="2026-12-30", channel="daily", text="Yesterday late")
+        _briefing(conn, date_str="2026-12-31", channel="daily", text="Today")
+        settings = _settings(
+            monkeypatch, DISCORD_DAILY_BRIEFING_WEBHOOK="https://discord.test/webhook"
+        )
+        calls: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(json.loads(request.content)["content"])
+            return httpx.Response(204)
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        # Explicit day: only that date; yesterday stays pending.
+        explicit = delivery.deliver_briefings(
+            conn,
+            settings=settings,
+            client=client,
+            now=now,
+            day=date(2026, 12, 31),
+        )
+        assert explicit.counts["sent"] == 1
+        yesterday = conn.execute(
+            "SELECT status FROM briefings WHERE date='2026-12-30'"
+        ).fetchone()
+        assert yesterday["status"] == "composed"
+
+        # Scheduler mode (no explicit day) sweeps the earlier pending row too.
+        swept = delivery.deliver_briefings(
+            conn, settings=settings, client=client, now=now
+        )
+        assert swept.status == "ok"
+        assert swept.counts["pending"] == 1
+        assert swept.counts["sent"] == 1
+        assert swept.counts["late_sent"] == 1
+        row = conn.execute(
+            "SELECT status FROM briefings WHERE date='2026-12-30'"
+        ).fetchone()
+        assert row["status"] == "sent"
+        assert len(calls) == 2
+    finally:
+        conn.close()
+
+
+def test_retry_after_body_only_and_non_retryable_401_attempt_accounting(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 19, 10, tzinfo=UTC)
+        _briefing(conn, date_str="2026-12-31", channel="daily", text="Daily")
+        settings = _settings(
+            monkeypatch,
+            DISCORD_BOT_TOKEN="SECRET-BOT",
+            DISCORD_CHANNEL_ROUTES='{"daily":"777"}',
+        )
+        sleeps: list[float] = []
+        calls = {"n": 0}
+
+        def body_retry_handler(request: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return httpx.Response(429, json={"retry_after": 0.07})
+            return httpx.Response(200, json={"id": "1"})
+
+        client = httpx.Client(transport=httpx.MockTransport(body_retry_handler))
+        ok = delivery.deliver_briefings(
+            conn,
+            settings=settings,
+            client=client,
+            now=now,
+            day=date(2026, 12, 31),
+            sleep=sleeps.append,
+        )
+        assert ok.status == "ok"
+        assert sleeps == [0.07]
+        assert ok.counts["attempts"] == 2
+
+        # 401 non-retryable: exactly one attempt, no sleep, 1 row retry stored.
+        _briefing(conn, date_str="2026-12-31", channel="stocks", text="Stocks")
+        settings2 = _settings(
+            monkeypatch,
+            LLM_BASE_URL="https://llm.test/v1",
+            LLM_API_KEY="x",
+            LLM_MODEL_TRIAGE="m",
+            DISCORD_BOT_TOKEN="SECRET-BOT",
+            DISCORD_CHANNEL_ROUTES='{"daily":"777","stocks":"888"}',
+        )
+        calls2 = {"n": 0}
+        sleeps2: list[float] = []
+
+        def unauthorized_handler(request: httpx.Request) -> httpx.Response:
+            calls2["n"] += 1
+            return httpx.Response(401, text="unauthorized")
+
+        client2 = httpx.Client(transport=httpx.MockTransport(unauthorized_handler))
+        failed = delivery.deliver_briefings(
+            conn,
+            settings=settings2,
+            client=client2,
+            now=now,
+            day=date(2026, 12, 31),
+            max_retries=3,
+            sleep=sleeps2.append,
+        )
+        # delivery attempt + alert attempt (alert also 401), no backoff retries
+        assert calls2["n"] == 2
+        assert sleeps2 == []
+        assert failed.status == "partial"
+        row = conn.execute(
+            "SELECT status, delivery_attempts FROM briefings WHERE channel='stocks'"
+        ).fetchone()
+        assert row["status"] == "failed"
+        assert row["delivery_attempts"] == 1
+
+        # Failed row with delivery_attempts < cap is retried when selected.
+        calls3 = {"n": 0}
+
+        def recovering_handler(request: httpx.Request) -> httpx.Response:
+            calls3["n"] += 1
+            return httpx.Response(200, json={"id": "2"})
+
+        client3 = httpx.Client(transport=httpx.MockTransport(recovering_handler))
+        retried = delivery.deliver_briefings(
+            conn,
+            settings=settings2,
+            client=client3,
+            now=now,
+            day=date(2026, 12, 31),
+        )
+        assert retried.counts["sent"] == 1
+        assert conn.execute(
+            "SELECT status FROM briefings WHERE channel='stocks'"
+        ).fetchone()["status"] == "sent"
+        assert calls3["n"] == 1
+    finally:
+        conn.close()
+
+
+def test_utf16_chunking_keeps_each_message_within_limit():
+    text = "😀" * 1500  # 2 UTF-16 units each -> 3000 units total
+    chunks = delivery._chunks(text, limit=1900)
+    assert len(chunks) >= 2
+    assert all(delivery._utf16_units(chunk) <= 1900 for chunk in chunks)
+    assert "".join(chunks) == text
+
+
+def test_runner_receives_partial_delivery_counts(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 19, 10, tzinfo=UTC)
+        _briefing(conn, date_str="2026-12-31", channel="daily", text="Daily")
+        settings = _settings(
+            monkeypatch, DISCORD_DAILY_BRIEFING_WEBHOOK="https://discord.test/product"
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(204)
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        monkeypatch.setattr(
+            delivery,
+            "deliver_briefings_job",
+            lambda c: delivery.deliver_briefings(
+                c, settings=settings, client=client, now=now
+            ),
+        )
+        run_id = runner.run_job(conn, "briefing_delivery", delivery.deliver_briefings_job)
+        row = conn.execute("SELECT * FROM job_runs WHERE id = ?", (run_id,)).fetchone()
+        assert row["status"] == "ok"
+        counts = json.loads(row["counts_json"])
+        assert counts["sent"] == 1
+        assert counts["mode"] == "webhook"
     finally:
         conn.close()
 

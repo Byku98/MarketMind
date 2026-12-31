@@ -30,10 +30,23 @@ PR #96 (issue stays OPEN until real Discord smoke):
   excludes it).
 - Tests: `tests/test_discord_delivery.py` (webhook chunks/state/rerun no-op,
   bot routing + 429 retry, failed bot delivery alert same channel + failed
-  state, no pending/no config, invalid routes, job registration); migration
-  tests 0007; 132 passed; ruff clean.
-- Docs: roadmap 3.9 code note + exit still open; architecture module/DB/
-  config/scheduler rows; TODO pending Discord env note; #24/#36 comments.
+  state, no pending/no config, invalid routes, job registration); review-fix
+  tests: webhook failure alert swallowed, bot alert webhook fallback +
+  missing-route alert, explicit day scoping + scheduler backlog sweep, 429
+  body-only retry_after, non-retryable 401 single attempt, failed-row retry,
+  UTF-16 chunking, run_job partial counts; migration tests 0007; **138
+  passed**; ruff clean.
+- Review FAIL fixes: docs committed (roadmap 3.8/3.9 + restored Phase 3
+  exit criteria, design-tree #daily settled, TODO #36 entry, architecture
+  rows, no mojibake); failed rows retried while `delivery_attempts < 5` and
+  scheduler run sweeps earlier pending/late rows (explicit day stays scoped);
+  inline retry base 5s + job-level retries 0; exact attempt accounting via
+  exception.attempts; missing route alerts webhook fallback; route values
+  stripped; bot-token-without-routes config warning; missing-route attempts
+  counted; removed dead code; UTF-16 chunking limit 1900; alert wording notes
+  partial possible; Phase 6 alert-fallback caution documented.
+- Docs: roadmap 3.9 code note + exit still open; architecture DB/config/
+  scheduler rows; TODO pending Discord env note; #24/#36 comments.
 
 **Gotchas:** Local `.env` has only owner webhook; server `.env` needs
 Discord webhook or bot token+routes before real live smoke; per-subscriber

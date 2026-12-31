@@ -113,8 +113,9 @@ MarketMind (repo Byku98/MarketMind, GitHub — name kept per user)
 │   │   per-subscriber private fixed channels + shared #howto/#requests.
 │   │   #purchased = holdings, P/L, hold/sell (rationale + downside);
 │   │   #stocks/#etfs/#bonds = tracked non-owned symbols by asset class
-│   │   (#watched dropped); #daily = daily gains/losses summary from myfund
-│   │   wallets (or manual ledger); #investors = tracked public portfolio
+│   │   (#watched dropped); #daily = market overview + macro mood briefing
+│   │   (#35 composer) AND daily gains/losses summary from myfund wallets
+│   │   (or manual ledger) [settled 2026-12-31]; #investors = tracked public portfolio
 │   │   diffs. Free beta, invite-only.
 │   └── ✅ Public web landing = sanitized showcase / LinkedIn-facing only
 │       (ADR 0003 read-model guarantee; collected-data stats allowed).

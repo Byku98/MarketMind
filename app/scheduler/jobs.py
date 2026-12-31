@@ -115,7 +115,7 @@ def default_jobs() -> dict[str, JobSpec]:
             trigger="cron",
             trigger_kwargs={"hour": 19, "minute": 10},
             jitter_seconds=120,
-            max_retries=2,
-            base_backoff_seconds=60.0,
+            max_retries=0,
+            base_backoff_seconds=0.0,
         ),
     }
