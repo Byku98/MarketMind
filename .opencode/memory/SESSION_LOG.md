@@ -10,6 +10,37 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Content summary cache implemented (#31)
+
+**Done:** Phase 3.4 (#31) implemented on `feat/content-cache` → PR #94:
+- Migration `0006_content_summaries.sql` — `content_summaries` (url_hash PK,
+  content_hash, summary, model, prompt_version summary-v1, timestamps).
+- `app/ai/content_cache.py` — kept current-version prefilter articles only;
+  cache key url_hash + sha256 content text; unchanged = hit (zero model
+  calls); misses batched 10 per cheap-model call (`LLM_MODEL_TRIAGE`, task
+  `summary` via budget gateway); strict JSON validation; changed content
+  re-summarized/upserted; per-batch failure isolation (partial); cumulative
+  hit/miss/run stats persisted in `settings.content_cache_stats`;
+  `content_cache_stats()` helper for owner `/status` (#59).
+- `app/scheduler/jobs.py` — `content_cache` interval 60 min + 240s jitter,
+  2 retries; default jobs now 9; collection cycle excludes AI jobs.
+- Tests: `tests/test_content_cache.py` (summarize once + rerun zero calls,
+  changed content only re-summarizes changed URL, skipped/old-version
+  excluded, batch failure isolation, missing config, validation, stats,
+  job registration); migration tests 0006; **120 passed**; ruff clean.
+- Docs: roadmap 3.4 checked, architecture module/DB/scheduler rows, TODO.
+
+**Gotchas:** summary cache uses its own content hash (not mutable
+articles.content_hash); skipped/old-version verdicts never summarized;
+hit-rate persists across runs (hits include repeated unchanged checks);
+needs same `LLM_MODEL_TRIAGE` config as triage (#24 pending prod note).
+
+**Branch state:** `feat/content-cache` → PR #94 (squash); production
+`v0.2.0`.
+
+**Next:** Batch 2 — #35 briefing composer, #36 Discord delivery; investor-
+gated #32/#33. Then Phase 5 ops (#42-#44), Phase 4 web, Phase 6 Discord.
+
 ## 2026-12-31 — Synthesis tier implemented (#30)
 
 **Done:** Phase 3.3 (#30) implemented on `feat/synthesis-tier` → PR #93:
