@@ -51,7 +51,7 @@ def create_app(settings: Settings) -> FastAPI:
             scheduler.stop()
             db.close()
 
-    app = FastAPI(title="MarketMind", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="MarketMind", version="0.2.0", lifespan=lifespan)
     app.state.settings = settings
     app.include_router(admin_router)
 

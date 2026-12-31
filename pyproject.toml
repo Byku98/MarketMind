@@ -1,6 +1,6 @@
 [project]
 name = "marketmind"
-version = "0.1.0"
+version = "0.2.0"
 description = "AI-powered financial market intelligence — briefings instead of 8h of web reading."
 requires-python = ">=3.13"
 dependencies = [
