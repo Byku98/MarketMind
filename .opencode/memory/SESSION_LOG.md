@@ -12,7 +12,7 @@ Format per entry:
 
 ## 2026-12-31 — Deterministic suggestion engine implemented (#33 investor gate)
 
-**Done:** Phase 3.6 (#33) on `feat/suggestion-engine` → PR pending:
+**Done:** Phase 3.6 (#33) on `feat/suggestion-engine` → PR #98:
 - Investor review ran before wiring: verdict **PASS on scope / CHANGES
   REQUIRED on guardrails → all implemented**: deterministic
   review-candidate-only engine, no LLM; wallet names never infer
@@ -71,7 +71,7 @@ items, later days rely on change/cooldown. Deferred: sizing/cash/limits
 tracking/OKI live/risk profile/realized tax/bond ladder/volatility filters
 all tied to #63/6.6/later.
 
-**Branch state:** `feat/suggestion-engine` (PR pending); production `v0.2.0`.
+**Branch state:** `feat/suggestion-engine` → PR #98 (squash); production `v0.2.0`.
 
 **Next:** Commit/push PR, reviewer gate, merge/close #33; then #34 low
 priority; Phase 3 release still blocked on server LLM/Discord env + user OK.
