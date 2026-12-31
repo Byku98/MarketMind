@@ -10,6 +10,42 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Pre-filter rules engine implemented (#28; Phase 3 started)
+
+**Done:** Phase 3.1 (#28) implemented on `feat/prefilter-rules` → PR #91:
+- `app/ai/prefilter.py` — zero-token rules engine: recency (published_at or
+  collected_at cutoff), dedupe within configurable window (normalized title
+  similarity + content_hash), active-symbol relevance (compact ticker/source
+  match), source-weight + keyword/macro weights + negative noise penalties;
+  threshold `min_score` decides kept/skipped.
+- Migration `0004_prefilter_verdicts.sql` — one `prefilter_verdicts` row per
+  article (`url_hash` PK/FK, `rule_set_version`, `decision`, `rule`,
+  `score`, `reasons_json`, `decided_at`), idempotent upsert.
+- Config-driven: `PrefilterConfig` defaults `prefilter-v1`; overrides via
+  `settings` key `prefilter_config` JSON; validation errors raise
+  `PrefilterConfigError`.
+- `articles_for_triage()` is the kept-only read model for later tiers;
+  no LLM client imported/called; `llm_calls` stays empty in tests.
+- `app/scheduler/jobs.py` — `prefilter` interval 60 min + 120s jitter,
+  2 retries; default jobs now 6; collection cycle excludes prefilter/stale.
+- Tests: `tests/test_prefilter.py` (rule verdicts by rule, reasons JSON,
+  kept-only gate, zero llm calls, idempotent rerun, config overrides/errors,
+  job registration); migrations tests updated (0004); 88 passed; ruff clean.
+- Docs: roadmap 3.1 checked, architecture module/scheduler rows, TODO index.
+
+**Gotchas:** active-symbol matching uses compact uppercase text so "PKO BP"
+matches ticker `PKOBP`; token economy audit is the `prefilter_verdicts` row
+(kept/skipped + rule + score + reasons). Keyword/negative matching is
+substring-based config stems (e.g. `inflacj`, `giełd`, `kryptowalut`).
+`articles_for_triage()` must stay the only gateway for #29+.
+
+**Branch state:** `feat/prefilter-rules` → PR #91 (squash); production
+still `v0.2.0` (no release tag for Phase 3 yet).
+
+**Next:** Batch 2 Phase 3 — #29 triage tier, #30 synthesis tier, #31 content
+cache, #35 briefing composer, #36 Discord delivery; investor-gated #32 P/L,
+#33 suggestions.
+
 ## 2026-12-31 — v0.2.0 released: Phase 2 collectors live
 
 **Done:** Bumped version 0.2.0 (PR #89, reviewer PASS-WITH-NOTES; merged
