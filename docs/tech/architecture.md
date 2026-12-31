@@ -54,7 +54,7 @@ app/
 │   ├── crypto.py      # Fernet/AES-GCM; master key from SECRET_MASTER_KEY
 │   └── service.py     # per-subscriber myfund credential storage only
 ├── collectors/        # one module per source; failure-isolated (2.1–2.4)
-│   ├── orchestration.py# collected-today/stale status + full cycle (2.6)
+│   ├── orchestration.py # collected-today/stale status + full cycle (2.6)
 │   ├── gpw_xls.py     # daily XLS archives → prices (xlrd BIFF8; 2.1)
 │   ├── rss.py         # portal/source feeds → articles (feedparser; 2.2)
 │   │                  # + readability content cache in articles summary/content
@@ -195,10 +195,10 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `rss_fetch` | interval 60 min + 300s jitter | default feeds + dynamic Yahoo per-ticker feeds from active mappings; HTML no-feed rejection; URL/title dedupe; content cache (blocked domains -> feed_only); 2 retries |
 | `source_fetch` | interval per source (jittered) | approved on-demand sources (Phase 6.5 #62) share the RSS pipeline |
 | `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | owner wallets via `MYFUND_API_KEY` env (per-subscriber linking is Phase 6.6); GET `getPortfel.php?portfel=<exact name>&format=json`; myfund caches 5 min server-side (client adds none; poll floor not enforced in 2.3); one `as_of` per portfolio sync (Warsaw today), replace snapshot; apiKey never logged; public → #46 |
-| `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A latest (`api.nbp.pl/.../tables/A/?format=json`); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries; 404 date = no publication |
+| `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
-| `stale_source_check` | cron 21:00 Europe/Warsaw + 300s jitter | computes per-source last date / collected-today / stale flags for gpw_xls, nbp, rss, myfund (thresholds 4/5/2/3 days); logs to `job_runs` (`partial` when any stale); feeds future briefing note. `run_collection_cycle()` in `app/collectors/orchestration.py` replays all collectors with isolated `job_runs` rows |
+| `stale_source_check` | cron 21:00 Europe/Warsaw + 300s jitter | computes per-source last date / collected-today / stale flags for gpw_xls, nbp, rss, myfund (calendar-day thresholds 4/5/2/3; stale when age > threshold i.e. N+1 days); logs to `job_runs` (`partial` when any stale); briefing note wiring is Phase 3.8 #35. `run_collection_cycle()` in `app/collectors/orchestration.py` is an operational replay helper (not scheduled); default list derives from `default_jobs()` |
 
 Registry = declarative `default_jobs()` in `scheduler/jobs.py` (`JobSpec`:
 cron/interval trigger + jitter + retry/backoff); each run inserts a

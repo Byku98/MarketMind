@@ -15,7 +15,7 @@ import json
 import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import xlrd
 
+from app.collectors.calendar import recent_weekdays
 from app.scheduler.runner import JobOutcome
 from app.symbols.registry import resolve_symbol
 
@@ -351,16 +352,6 @@ def collect_gpw_archive(
     return JobOutcome(counts=counts, status=status)
 
 
-def _recent_weekdays(today: date, days: int = 5) -> list[date]:
-    result: list[date] = []
-    cursor = today
-    while len(result) < days:
-        if cursor.weekday() < 5:
-            result.append(cursor)
-        cursor -= timedelta(days=1)
-    return list(reversed(result))
-
-
 def collect_gpw_daily_job(
     conn: sqlite3.Connection, *, today: date | None = None
 ) -> JobOutcome:
@@ -369,16 +360,17 @@ def collect_gpw_daily_job(
     A late publication or exhausted retries must not lose a session, so each
     run checks the last 5 weekdays and fetches any date with no stored GPW
     prices yet (holiday/no-data days are harmless no-ops). Per-date savepoints
-    isolate failures; all-failed raises for the runner retry.
+    commit each fetched day before the next network fetch (no write lock held
+    across I/O) and isolate failures; all-failed raises for the runner retry.
+    Per-date inner status/no_data is kept in ``counts.dates``; the wrapper
+    status is partial only on transport/parse errors.
     """
     today = today or datetime.now(UTC).astimezone(WARSAW).date()
-    if not conn.in_transaction:
-        conn.execute("BEGIN")
     results: dict[str, Any] = {}
     errors = 0
     stored_total = 0
     attempted = 0
-    for day in _recent_weekdays(today):
+    for day in recent_weekdays(today):
         day_iso = day.isoformat()
         exists = conn.execute(
             "SELECT 1 FROM prices WHERE source = ? AND date = ? LIMIT 1",
@@ -397,11 +389,10 @@ def collect_gpw_daily_job(
             results[day_iso] = {"error": f"{type(exc).__name__}: {exc}"}
         else:
             conn.execute("RELEASE gpw_day")
-            results[day_iso] = outcome.counts
+            results[day_iso] = {**outcome.counts, "status": outcome.status}
             stored_total += int(outcome.counts.get("totals", {}).get("stored", 0))
             attempted += 1
     if errors and attempted == 0 and stored_total == 0:
-        conn.rollback()
         raise RuntimeError(f"all GPW catch-up dates failed ({errors} errors)")
     status = "partial" if errors else "ok"
     return JobOutcome(

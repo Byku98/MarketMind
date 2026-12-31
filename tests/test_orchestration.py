@@ -13,7 +13,7 @@ from app.db.connection import connect
 from app.db.migrate import apply_migrations
 from app.scheduler.jobs import default_jobs
 from app.scheduler.registry import build_trigger
-from app.scheduler.runner import JobOutcome, recent_job_runs
+from app.scheduler.runner import JobOutcome, recent_job_runs, run_job
 
 
 def _conn(tmp_path: Path):
@@ -211,6 +211,89 @@ def test_gpw_daily_job_isolates_one_bad_date_and_raises_if_all_fail(tmp_path, mo
         monkeypatch.setattr(gpw_xls, "collect_gpw_archive", all_bad)
         with pytest.raises(RuntimeError, match="all GPW catch-up dates failed"):
             gpw_xls.collect_gpw_daily_job(conn2, today=date(2026, 12, 31))
+    finally:
+        conn2.close()
+
+
+def test_collection_status_warsaw_midnight_rollover(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        # 23:30 UTC on Dec 30 is 00:30 Dec 31 in Warsaw -> collected today.
+        conn.execute(
+            "INSERT INTO sources (kind, name, url, active) VALUES ('rss', 'f', 'https://x.test/rss', 1)"
+        )
+        sid = conn.execute("SELECT id FROM sources WHERE name = 'f'").fetchone()["id"]
+        conn.execute(
+            "INSERT INTO articles (url_hash, source_id, title, url, collected_at) "
+            "VALUES ('h', ?, 'T', 'https://x.test/a', '2026-12-30T23:30:00+00:00')",
+            (sid,),
+        )
+        conn.commit()
+        status = orchestration.collection_status(
+            conn, now=datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+        )
+        assert status["sources"]["rss"]["last_date"] == "2026-12-31"
+        assert status["sources"]["rss"]["collected_today"] is True
+        assert status["sources"]["rss"]["age_days"] == 0
+    finally:
+        conn.close()
+
+
+def test_default_collection_jobs_matches_registry():
+    jobs = orchestration.default_collection_jobs()
+    names = [name for name, _func in jobs]
+    registry = default_jobs()
+    assert names == [
+        name for name in registry if name != "stale_source_check"
+    ]
+    for name, func in jobs:
+        assert func is registry[name].func
+
+
+def test_gpw_daily_job_through_run_job_persists_and_fails_cleanly(tmp_path, monkeypatch):
+    conn = _conn(tmp_path)
+    try:
+        def good_archive(conn_, day, **kwargs):
+            conn_.execute(
+                "INSERT INTO prices (ticker, exchange, date, close, currency, source) "
+                "VALUES (?, 'GPW', ?, '1', 'PLN', 'gpw_xls')",
+                (f"T{day.isoformat()}", day.isoformat()),
+            )
+            return JobOutcome(
+                counts={"date": day.isoformat(), "totals": {"stored": 1}},
+                status="ok",
+            )
+
+        monkeypatch.setattr(gpw_xls, "collect_gpw_archive", good_archive)
+        run_id = run_job(
+            conn,
+            "gpw_xls_daily",
+            lambda c: gpw_xls.collect_gpw_daily_job(c, today=date(2026, 12, 31)),
+            max_retries=0,
+        )
+        assert conn.execute("SELECT status FROM job_runs WHERE id = ?", (run_id,)).fetchone()[
+            "status"
+        ] == "ok"
+        assert conn.execute("SELECT COUNT(*) FROM prices").fetchone()[0] == 5
+    finally:
+        conn.close()
+
+    conn2 = _conn(tmp_path / "fail")
+    try:
+        def bad_archive(conn_, day, **kwargs):
+            raise RuntimeError("down")
+
+        monkeypatch.setattr(gpw_xls, "collect_gpw_archive", bad_archive)
+        run_id = run_job(
+            conn2,
+            "gpw_xls_daily",
+            lambda c: gpw_xls.collect_gpw_daily_job(c, today=date(2026, 12, 31)),
+            max_retries=0,
+        )
+        row = conn2.execute("SELECT status, error FROM job_runs WHERE id = ?", (run_id,)).fetchone()
+        assert row["status"] == "failed"
+        assert "all GPW catch-up dates failed" in row["error"]
+        assert conn2.execute("SELECT COUNT(*) FROM prices").fetchone()[0] == 0
     finally:
         conn2.close()
 

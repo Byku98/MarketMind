@@ -12,10 +12,6 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app.collectors.gpw_xls import collect_gpw_daily_job
-from app.collectors.myfund import collect_myfund_job
-from app.collectors.nbp import collect_nbp_job
-from app.collectors.rss import collect_rss_job
 from app.scheduler.runner import JobOutcome, run_job
 
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -116,11 +112,13 @@ def stale_source_check_job(
 
 
 def default_collection_jobs() -> tuple[tuple[str, Callable[[sqlite3.Connection], Any]], ...]:
-    return (
-        ("gpw_xls_daily", collect_gpw_daily_job),
-        ("nbp_fx_daily", collect_nbp_job),
-        ("rss_fetch", collect_rss_job),
-        ("myfund_sync", collect_myfund_job),
+    """Derive the full-cycle collector list from the scheduler job registry."""
+    from app.scheduler.jobs import default_jobs
+
+    return tuple(
+        (name, spec.func)
+        for name, spec in default_jobs().items()
+        if name != "stale_source_check"
     )
 
 
@@ -131,7 +129,11 @@ def run_collection_cycle(
     max_retries: int = 1,
     base_backoff_seconds: float = 0.0,
 ) -> JobOutcome:
-    """Run all collectors in sequence; each failure stays isolated in job_runs."""
+    """Replay all collectors in sequence as an operational helper (not scheduled).
+
+    Each collector gets its own ``job_runs`` row and failure isolation; the
+    default list is derived from the scheduler registry to avoid drift.
+    """
     jobs = default_collection_jobs() if jobs is None else jobs
     runs: list[dict[str, Any]] = []
     failed = 0

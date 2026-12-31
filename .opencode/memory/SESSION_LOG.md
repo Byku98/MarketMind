@@ -20,23 +20,34 @@ PR #88 (Phase 2 sub-issues #10–#16 all done):
   overridable); `stale_source_check_job` returns partial when any source
   stale; `run_collection_cycle` runs all collectors with isolated
   `job_runs` rows + failure isolation.
-- `app/collectors/gpw_xls.py` — `collect_gpw_daily_job` now catches up the
-  last 5 weekdays missing from `prices` (per-date savepoints, holiday
-  no_data harmless, all-failed raises).
+- `app/collectors/nbp.py` — `collect_nbp_daily_job` catches up last 5
+  weekdays via dated endpoint (late publication picked up next run; per-date
+  savepoints commit before next fetch); `collect_nbp_job` wraps it.
+- `app/collectors/gpw_xls.py` — `collect_gpw_daily_job` catches up last 5
+  weekdays missing from `prices` (per-date savepoints commit each day before
+  next network fetch — no write lock across I/O; inner status/no_data
+  recorded; all-failed raises).
+- `app/collectors/calendar.py` — shared `recent_weekdays` helper.
 - `app/scheduler/jobs.py` — `stale_source_check` cron 21:00 Europe/Warsaw
   + 300s jitter, 2 retries (default jobs now 5: gpw_xls_daily, rss_fetch,
   myfund_sync, nbp_fx_daily, stale_source_check).
 - Tests: `tests/test_orchestration.py` (status thresholds/overrides/
-  missing sources, stale job, cycle failure isolation, GPW catch-up/skips/
-  isolation/all-fail, job registration); default job sets updated.
-- Docs: roadmap 2.6 checked, architecture module/job rows, TODO index.
-- Verified: ruff clean; pytest 81 passed.
+  missing sources, Warsaw midnight rollover, stale job, cycle failure
+  isolation, GPW catch-up/skips/isolation/all-fail through `run_job`,
+  default cycle list matches registry, job registration);
+  `tests/test_nbp.py` late-publication catch-up; default job sets updated.
+- Docs: roadmap 2.6 checked (Phase 2 complete), architecture module/job
+  rows, TODO index.
+- Verified: ruff clean; pytest 85 passed.
 
 **Gotchas:** stale thresholds are calendar-day based (holiday calendar
-awareness deferred); NBP delayed-publication catch-up noted on #16 (1330
-run re-fetches latest; if today's table absent, later second pass/stale
-flag needed); GPW catch-up scans last 5 weekdays and skips any date with
-existing `gpw_xls` prices.
+awareness deferred; stale when age > threshold); collected-today is false
+on weekends/holidays by design; RSS freshness = last new article insert;
+`run_collection_cycle` is an operational replay helper, not scheduled;
+briefing-note wiring is Phase 3.8 #35. Review FAIL findings addressed:
+NBP date-targeted catch-up, GPW per-date commits (no write lock across
+network I/O), cycle default list derived from registry, inner status/no_data
+recorded, tests for run_job commit/rollback + midnight rollover.
 
 **Branch state:** `feat/collection-orchestration` → PR #88 (squash);
 production still `v0.1.0` (no release tag yet).
