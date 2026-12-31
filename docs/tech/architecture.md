@@ -114,7 +114,9 @@ is the single gateway to any model client; nothing else imports an LLM SDK.
    notes with rationale + downside (investor-reviewed templates/rules).
 6. **Briefing**: template assembly from live data + synthesis output; routed
    to fixed channels (`#stocks`, `#etfs`, `#bonds`, `#purchased`, `#investors`,
-   `#daily`) in subscriber language; empty day degrades with a stated reason
+   `#daily`) in subscriber language; `#daily` carries the market overview +
+   macro mood briefing (#35 composer) alongside the future gains/losses
+   summary [settled 2026-12-31]; empty day degrades with a stated reason
    (never silent). Every model call logs a cost row in `llm_calls` (global
    cost rows until Phase 6.1 adds subscriber tagging).
 7. **Web**: public endpoints derive from public-portfolio data only.
@@ -215,7 +217,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `source_fetch` | interval per source (jittered) | approved on-demand sources (Phase 6.5 #62) share the RSS pipeline |
 | `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | owner wallets via `MYFUND_API_KEY` env (per-subscriber linking is Phase 6.6); GET `getPortfel.php?portfel=<exact name>&format=json`; myfund caches 5 min server-side (client adds none; poll floor not enforced in 2.3); one `as_of` per portfolio sync (Warsaw today), replace snapshot; apiKey never logged; public → #46 |
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
-| `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
+| `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber (same channel also carries #35 market overview/macro briefing) |
 | `briefing_daily` | cron 19:00 Europe/Warsaw + 300s jitter | composes per-channel `briefings` payloads (daily/stocks/etfs/bonds/purchased/investors) from fresh synthesis outputs + stale/missing source notes (human-readable, no internal keys/issue numbers); missing sections stated in pl/en user-facing text (never silent); idempotent per date/channel but never overwrites delivery-final rows (statuses: composed/empty from composer, sent/failed from #36); job status partial when all channels empty; subscriber-scoped rows deferred to Phase 6 #60/#63 |
 | `content_cache` | interval 60 min + 240s jitter | URL-hash summary cache for kept articles; unchanged content = cache hit (zero calls); changed content re-summarized via budget gateway (task summary, cheap model); cumulative hit-rate in `settings.content_cache_stats` for `/status` |
 | `synthesis` | interval 60 min + 300s jitter | strong model (`LLM_MODEL_SYNTH` via budget gateway only) over triaged articles + live prices/FX; market summary + watchlist company analyses; `synthesis_outputs` content-hash/TTL cache; strict JSON validation |
