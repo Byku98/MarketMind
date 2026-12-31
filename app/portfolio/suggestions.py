@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -89,6 +90,17 @@ _BLOCKER_DISPLAY = {
     "invalid_as_of": ("invalid snapshot date", "niepoprawna data migawki"),
     "invalid_price": ("invalid price", "niepoprawna cena"),
     "missing_units": ("missing units", "brak liczby jednostek"),
+    "cost_missing": ("missing cost basis", "brak kosztu nabycia"),
+    "cost_non_positive": ("invalid cost basis", "niepoprawny koszt nabycia"),
+    "avg_cost_non_positive": ("invalid average cost", "niepoprawny koszt średni"),
+    "zero_units": ("zero units", "zerowa liczba jednostek"),
+    "stale_price": ("stale price", "nieaktualna cena"),
+    "prior_close": ("prior GPW close", "ostatnie zamknięcie GPW"),
+    "fx_missing": ("missing FX rate", "brak kursu FX"),
+    "fx_stale": ("stale FX rate", "nieaktualny kurs FX"),
+    "fx_date_missing": ("missing FX date", "brak daty FX"),
+    "snapshot_stale": ("stale snapshot", "nieaktualna migawka"),
+    "price_missing": ("missing price", "brak ceny"),
 }
 
 
@@ -340,8 +352,29 @@ def _wallet_blocker_item(
 
 
 def _placement_precondition_item(
-    unassigned_count: int, *, as_of: str
+    unassigned_count: int | None, *, as_of: str
 ) -> dict[str, Any]:
+    if unassigned_count is None:
+        rationale_en = (
+            "No owner-assigned wallet tier is set for this placement query. "
+            "Wallet names are not used to infer tiers."
+        )
+        rationale_pl = (
+            "Dla tego zapytania o rozmieszczenie nie przypisano przedziału portfela. "
+            "Nazwy portfeli nie służą do zgadywania przedziałów."
+        )
+        evidence_value = "unassigned"
+    else:
+        rationale_en = (
+            f"{unassigned_count} position(s) are in wallets without an owner-assigned "
+            "tier. Wallet names are not used to infer tiers."
+        )
+        rationale_pl = (
+            f"{unassigned_count} pozycji znajduje się w portfelach bez przedziału "
+            "przypisanego przez właściciela. Nazwy portfeli nie służą do zgadywania "
+            "przedziałów."
+        )
+        evidence_value = str(unassigned_count)
     return _make_item(
         rule_id=RULE_PLACEMENT_PRECONDITION,
         subject_key="placement:unassigned",
@@ -357,15 +390,8 @@ def _placement_precondition_item(
         },
         title_en="Assign wallet tier to receive placement guidance",
         title_pl="Przypisz przedział portfela, aby otrzymać wskazówki rozmieszczenia",
-        rationale_en=(
-            f"{unassigned_count} position(s) are in wallets without an owner-assigned "
-            "tier. Wallet names are not used to infer tiers."
-        ),
-        rationale_pl=(
-            f"{unassigned_count} pozycji znajduje się w portfelach bez przedziału "
-            "przypisanego przez właściciela. Nazwy portfeli nie służą do zgadywania "
-            "przedziałów."
-        ),
+        rationale_en=rationale_en,
+        rationale_pl=rationale_pl,
         downside_en=(
             "Without an owner-assigned tier, placement notes and tier-specific "
             "warnings are unavailable."
@@ -377,7 +403,7 @@ def _placement_precondition_item(
         limitations=["tier_owner_assigned", "wallet_names_not_used"],
         evidence={
             "basis": "unassigned_positions",
-            "value": str(unassigned_count),
+            "value": evidence_value,
             "as_of": as_of,
         },
         freshness={"snapshot_date": as_of, "price_date": None, "fx_date": None},
@@ -399,7 +425,7 @@ def evaluate_placement(
     now = now or datetime.now(UTC)
     as_of = now.astimezone(WARSAW).date().isoformat()
     if tier not in {"long", "savings"}:
-        item = _placement_precondition_item(1, as_of=as_of)
+        item = _placement_precondition_item(None, as_of=as_of)
         if ticker:
             item["subject"]["ticker"] = ticker
         return item
@@ -430,42 +456,54 @@ def evaluate_placement(
                 "Niezgodność przedziału i instrumentu: akcje/ETF w przedziale "
                 "oszczędności (3–12 mies.)."
             )
-        rationale_parts_en.append(
-            "Equities/ETFs are long-term instruments; if horizon ≥ 60 months, "
-            "long-term tier wrapper candidates are IKE/IKZE."
-        )
-        rationale_parts_pl.append(
-            "Akcje/ETF to instrumenty długoterminowe; przy horyzoncie ≥ 60 miesięcy "
-            "kandydatami na konta długoterminowe są IKE/IKZE."
-        )
-        if horizon_months is None:
             rationale_parts_en.append(
-                "Horizon is not on file; if horizon is 3–12 months, the savings "
-                "tier is the short-horizon slot and equity/ETF mismatch applies."
+                "Equities/ETFs are long-term instruments; the savings tier is a "
+                "3–12 month slot, so long-term wrapper candidates are not proposed here."
             )
             rationale_parts_pl.append(
-                "Horyzont nie jest zapisany; przy horyzoncie 3–12 miesięcy "
-                "przedział oszczędności odpowiada krótkiemu horyzontowi, a "
-                "niezgodność akcji/ETF nadal obowiązuje."
+                "Akcje/ETF to instrumenty długoterminowe; przedział oszczędności "
+                "obejmuje 3–12 miesięcy, więc kandydaci na konta długoterminowe nie "
+                "są tu proponowani."
+            )
+        elif horizon_months is None:
+            rationale_parts_en.append(
+                "Equities/ETFs are long-term instruments. Horizon is not on file: "
+                "if horizon ≥ 60 months, long-term tier wrapper candidates are IKE/IKZE."
+            )
+            rationale_parts_pl.append(
+                "Akcje/ETF to instrumenty długoterminowe. Horyzont nie jest zapisany: "
+                "przy horyzoncie ≥ 60 miesięcy kandydatami na konta długoterminowe "
+                "są IKE/IKZE."
             )
         elif horizon_months >= 60:
             rationale_parts_en.append(
-                "Stated horizon is at least 60 months; long-term wrapper candidates "
-                "are IKE/IKZE."
+                "Equities/ETFs are long-term instruments; with the stated horizon of "
+                "at least 60 months, long-term tier wrapper candidates are IKE/IKZE."
             )
             rationale_parts_pl.append(
-                "Podany horyzont to co najmniej 60 miesięcy; kandydatami na konta "
-                "długoterminowe są IKE/IKZE."
+                "Akcje/ETF to instrumenty długoterminowe; przy podanym horyzoncie co "
+                "najmniej 60 miesięcy kandydatami na konta długoterminowe są IKE/IKZE."
+            )
+        elif 3 <= horizon_months <= 12:
+            rationale_parts_en.append(
+                f"Stated horizon is {horizon_months} months, which fits the savings "
+                "tier horizon; equities/ETFs remain long-term instruments."
+            )
+            rationale_parts_pl.append(
+                f"Podany horyzont to {horizon_months} miesięcy, co pasuje do "
+                "przedziału oszczędności; akcje/ETF pozostają instrumentami "
+                "długoterminowymi."
             )
         else:
             rationale_parts_en.append(
-                f"Stated horizon is {horizon_months} months; short horizons fit the "
-                "savings tier, while equities/ETFs remain long-term instruments."
+                f"Stated horizon is {horizon_months} months, which is neither the "
+                "3–12 month savings slot nor the ≥ 60 month long-term horizon; verify "
+                "before choosing a tier."
             )
             rationale_parts_pl.append(
-                f"Podany horyzont to {horizon_months} miesięcy; krótkie horyzonty "
-                "pasują do przedziału oszczędności, a akcje/ETF pozostają "
-                "instrumentami długoterminowymi."
+                f"Podany horyzont to {horizon_months} miesięcy — to ani przedział "
+                "oszczędności 3–12 miesięcy, ani horyzont długoterminowy ≥ 60 "
+                "miesięcy; zweryfikuj przed wyborem przedziału."
             )
     elif instrument_kind == "bond":
         limitations.append("bond_terms_not_mapped")
@@ -504,13 +542,8 @@ def evaluate_placement(
         )
     elif norm_wrapper == "oki":
         limitations.append("oki_not_proposed")
-        rationale_parts_en.append(
-            "OKI is not proposed; it launches 2027-01-01 and is not yet tracked."
-        )
-        rationale_parts_pl.append(
-            "OKI nie jest proponowane; startuje 2027-01-01 i nie jest jeszcze "
-            "śledzone."
-        )
+        rationale_parts_en.append("OKI is not proposed.")
+        rationale_parts_pl.append("OKI nie jest proponowane.")
     elif norm_wrapper in {"ike", "ikze"}:
         rationale_parts_en.append(
             f"Wrapper specified: {norm_wrapper.upper()}; wrapper conditions and "
@@ -543,6 +576,20 @@ def evaluate_placement(
         "OKI startuje 2027-01-01 i nie jest jeszcze śledzone."
     )
 
+    instrument_labels_en = {
+        "stock": "equity",
+        "etf": "ETF",
+        "bond": "bond",
+        "other": "instrument",
+    }
+    instrument_labels_pl = {
+        "stock": "akcje",
+        "etf": "ETF",
+        "bond": "obligacje",
+        "other": "instrument",
+    }
+    tier_labels_en = {"long": "long-term", "savings": "savings"}
+    tier_labels_pl = {"long": "długoterminowym", "savings": "oszczędnościowym"}
     return _make_item(
         rule_id=RULE_PLACEMENT,
         subject_key=subject_key,
@@ -556,8 +603,14 @@ def evaluate_placement(
             "instrument_kind": instrument_kind,
             "currency": currency,
         },
-        title_en=f"Placement note: {instrument_kind} in {tier} tier",
-        title_pl=f"Wskazówka rozmieszczenia: {instrument_kind} w przedziale {tier}",
+        title_en=(
+            f"Placement note: {instrument_labels_en.get(instrument_kind, instrument_kind)} "
+            f"in {tier_labels_en.get(tier, tier)} tier"
+        ),
+        title_pl=(
+            f"Wskazówka rozmieszczenia: {instrument_labels_pl.get(instrument_kind, instrument_kind)} "
+            f"w przedziale {tier_labels_pl.get(tier, tier)}"
+        ),
         rationale_en=" ".join(rationale_parts_en),
         rationale_pl=" ".join(rationale_parts_pl),
         downside_en=(
@@ -634,12 +687,13 @@ def _concentration_item(
         title_pl=f"Do przeglądu koncentracja: {ticker}",
         rationale_en=(
             f"{ticker} is {_pct_text(_ratio_s(share))} of covered portfolio value "
-            f"as of {as_of} (threshold 35%). Covered value basis {_dec_s(value)} PLN."
+            f"as of {as_of} (threshold {CONCENTRATION_THRESHOLD * 100:.0f}%). "
+            f"Covered value basis {_dec_s(value)} PLN."
         ),
         rationale_pl=(
             f"{ticker} stanowi {_pct_text(_ratio_s(share))} wartości pokrytego "
-            f"portfela na {as_of} (próg 35%). Podstawa: pokryta wartość "
-            f"{_dec_s(value)} PLN."
+            f"portfela na {as_of} (próg {CONCENTRATION_THRESHOLD * 100:.0f}%). "
+            f"Podstawa: pokryta wartość {_dec_s(value)} PLN."
         ),
         downside_en=(
             "Concentration risk: a large single-position share can amplify losses. "
@@ -685,9 +739,9 @@ def _currency_item(
     value = sum((Decimal(p["value_pln"]) for p in group), Decimal(0))
     share = value / total_value if total_value > 0 else Decimal(0)
     limitations = ["covered_value_basis", "no_risk_profile", "fx_caveat"]
-    limitations.extend(_warning_caveats(group))
-    if "fx_caveat" not in limitations:
-        limitations.append("fx_caveat")
+    limitations.extend(
+        caveat for caveat in _warning_caveats(group) if caveat not in limitations
+    )
     return _make_item(
         rule_id=RULE_CURRENCY,
         subject_key=f"currency:{currency}",
@@ -705,13 +759,15 @@ def _currency_item(
         title_pl=f"Do przeglądu ekspozycja walutowa: {currency}",
         rationale_en=(
             f"Non-PLN exposure in {currency} is {_pct_text(_ratio_s(share))} of "
-            f"covered portfolio value as of {as_of} (threshold 50%). Covered value "
-            f"basis {_dec_s(value)} PLN; FX at NBP date stated in freshness."
+            f"covered portfolio value as of {as_of} (threshold "
+            f"{CURRENCY_THRESHOLD * 100:.0f}%). Covered value basis {_dec_s(value)} "
+            f"PLN; FX at NBP date stated in freshness."
         ),
         rationale_pl=(
             f"Ekspozycja poza PLN w {currency} to {_pct_text(_ratio_s(share))} "
-            f"wartości pokrytego portfela na {as_of} (próg 50%). Podstawa: pokryta "
-            f"wartość {_dec_s(value)} PLN; kurs FX NBP z daty w polu świeżości."
+            f"wartości pokrytego portfela na {as_of} (próg "
+            f"{CURRENCY_THRESHOLD * 100:.0f}%). Podstawa: pokryta wartość "
+            f"{_dec_s(value)} PLN; kurs FX NBP z daty w polu świeżości."
         ),
         downside_en=(
             "FX risk is two-sided: PLN moves can increase or decrease PLN value. "
@@ -845,7 +901,8 @@ def _coverage_item(
         {code for p in excluded_positions for code in (p.get("issues") or [])}
     )
     tickers_text = ", ".join(tickers[:8]) + ("…" if len(tickers) > 8 else "")
-    codes_text = ", ".join(codes) if codes else "incomplete"
+    codes_text_en = ", ".join(_translate_issue(code, "en") for code in codes) if codes else "incomplete"
+    codes_text_pl = ", ".join(_translate_issue(code, "pl") for code in codes) if codes else "niepełne"
     return _make_item(
         rule_id=RULE_COVERAGE,
         subject_key="coverage",
@@ -865,13 +922,13 @@ def _coverage_item(
         ),
         rationale_en=(
             f"Covered subtotals exclude positions: {tickers_text or 'unknown'}. "
-            f"Reasons: {codes_text}. Covered view is partial; excluded positions are "
+            f"Reasons: {codes_text_en}. Covered view is partial; excluded positions are "
             f"listed in the P/L section. Snapshot date {as_of}."
         ),
         rationale_pl=(
             f"Pokryte sumy wyłączają pozycje: {tickers_text or 'nieznane'}. "
-            f"Powody: {codes_text}. Widok pokryty jest częściowy; wyłączone pozycje "
-            f"wymieniono w sekcji P/L. Data migawki {as_of}."
+            f"Powody: {codes_text_pl}. Widok pokryty jest częściowy; wyłączone "
+            f"pozycje wymieniono w sekcji P/L. Data migawki {as_of}."
         ),
         downside_en=(
             "Partial data can misstate portfolio value or P/L; do not treat covered "
@@ -924,7 +981,10 @@ def _watchlist_candidate_item(
         if held_share
         else "Obecnie brak w pokrytych pozycjach."
     )
-    created_date = _parse_date(synthesis.get("created_at")) or run_date
+    created_dt = _parse_dt(synthesis.get("created_at"))
+    created_date = (
+        created_dt.astimezone(WARSAW).date() if created_dt is not None else run_date
+    )
     return _make_item(
         rule_id=RULE_WATCHLIST,
         subject_key=f"watchlist:{ticker}",
@@ -1054,8 +1114,6 @@ def generate_suggestions(
             wallet_reasons[portfolio_id] = "snapshot_stale"
 
     items: list[dict[str, Any]] = []
-    candidate_positions: set[tuple[int, str]] = set()
-    candidate_watchlist: set[str] = set()
     position_rows: list[tuple[str, dict[str, Any], str | None]] = []
     watchlist_rows: list[tuple[str, dict[str, Any], str | None]] = []
     suppressed_warnings: list[dict[str, str]] = []
@@ -1095,7 +1153,8 @@ def generate_suggestions(
         p
         for p in positions
         if p.get("tier_bucket") not in {"long", "savings"}
-        and wallet_reasons.get(int(p.get("portfolio_id") or 0)) != "snapshot_stale"
+        and wallet_reasons.get(int(p.get("portfolio_id") or 0))
+        not in {"snapshot_stale", "negative_units"}
     ]
     if unassigned:
         item = _placement_precondition_item(len(unassigned), as_of=as_of)
@@ -1114,22 +1173,23 @@ def generate_suggestions(
         (Decimal(p["value_pln"]) for p in eligible if p.get("value_pln") is not None),
         Decimal(0),
     )
-    if total_value > 0 and coverage_ratio >= MIN_WARNING_COVERAGE:
-        by_ticker: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for position in eligible:
-            if position.get("value_pln") is not None:
-                by_ticker[str(position["ticker"]).upper()].append(position)
-        concentration_subjects: set[str] = set()
+    by_ticker: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for position in eligible:
+        if position.get("value_pln") is not None:
+            by_ticker[str(position["ticker"]).upper()].append(position)
+    # Concentration subjects are computed from eligible covered value even when
+    # the coverage guard suppresses the warning (watchlist exclusion still applies).
+    concentration_subjects: set[str] = set()
+    if total_value > 0:
         for ticker in sorted(by_ticker):
             group = by_ticker[ticker]
             value = sum((Decimal(p["value_pln"]) for p in group), Decimal(0))
             if value / total_value >= CONCENTRATION_THRESHOLD:
-                items.append(_concentration_item(ticker, group, total_value, as_of))
                 concentration_subjects.add(ticker)
-                candidate_positions.update(
-                    (int(p.get("portfolio_id") or 0), str(p["ticker"]))
-                    for p in group
-                )
+    if total_value > 0 and coverage_ratio >= MIN_WARNING_COVERAGE:
+        for ticker in sorted(concentration_subjects):
+            group = by_ticker[ticker]
+            items.append(_concentration_item(ticker, group, total_value, as_of))
         by_currency: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for position in eligible:
             currency = str(position.get("currency") or "PLN").upper()
@@ -1140,12 +1200,7 @@ def generate_suggestions(
             value = sum((Decimal(p["value_pln"]) for p in group), Decimal(0))
             if value / total_value >= CURRENCY_THRESHOLD:
                 items.append(_currency_item(currency, group, total_value, as_of))
-                candidate_positions.update(
-                    (int(p.get("portfolio_id") or 0), str(p["ticker"]))
-                    for p in group
-                )
     else:
-        concentration_subjects = set()
         if total_positions > 0 and eligible_count > 0:
             suppressed_warnings.append(
                 {
@@ -1164,19 +1219,12 @@ def generate_suggestions(
 
     # Tier mismatch + bond savings note (assigned tiers only, eligible only).
     for position in eligible:
-        ticker = str(position["ticker"])
         tier = position.get("tier_bucket")
         kind = position.get("instrument_kind")
         if tier == "savings" and kind in {"stock", "etf"}:
             items.append(_tier_mismatch_item(position, as_of))
-            candidate_positions.add(
-                (int(position.get("portfolio_id") or 0), ticker)
-            )
         if tier == "savings" and kind == "bond":
             items.append(_bond_savings_item(position, as_of))
-            candidate_positions.add(
-                (int(position.get("portfolio_id") or 0), ticker)
-            )
 
     # 3 — coverage warning for non-stale excluded positions.
     coverage_excluded = [
@@ -1250,7 +1298,6 @@ def generate_suggestions(
             run_date=run_date,
         )
         watchlist_generated.append(item)
-        candidate_watchlist.add(subject_key)
 
     watchlist_generated.sort(
         key=lambda it: (
@@ -1300,18 +1347,88 @@ def generate_suggestions(
             continue
         capped.append(item)
 
-    # Evaluation reconciliation for holdings + watchlist items.
+    # Evaluation reconciliation for holdings + watchlist items. Only actually
+    # surfaced items count as candidates; cap-suppressed ones are explicit
+    # suppressed_cap outcomes so counts/not_suggested stay truthful.
+    surfaced_positions: set[tuple[int, str]] = set()
+    suppressed_positions: set[tuple[int, str]] = set()
+    surfaced_watchlist: set[str] = set()
+    suppressed_watchlist: set[str] = set()
+
+    def _mark_positions(
+        rule_id: str,
+        subject_key: str,
+        subject: dict[str, Any] | None,
+        target: set[tuple[int, str]],
+    ) -> None:
+        if rule_id == RULE_CONCENTRATION:
+            ticker = (
+                subject.get("ticker")
+                if subject
+                else subject_key.split(":", 1)[1]
+            )
+            for p in positions:
+                if str(p.get("ticker") or "").upper() == str(ticker or "").upper():
+                    target.add((int(p.get("portfolio_id") or 0), str(p.get("ticker") or "")))
+        elif rule_id == RULE_CURRENCY:
+            currency = (
+                subject.get("currency")
+                if subject
+                else subject_key.split(":", 1)[1]
+            )
+            for p in positions:
+                if str(p.get("currency") or "").upper() == str(currency or "").upper():
+                    target.add((int(p.get("portfolio_id") or 0), str(p.get("ticker") or "")))
+        elif rule_id in {RULE_TIER_MISMATCH, RULE_BOND_SAVINGS}:
+            if subject:
+                pid = int(subject.get("portfolio_id") or 0)
+                ticker = str(subject.get("ticker") or "")
+            else:
+                parts = subject_key.split(":")
+                pid = int(parts[0]) if parts and parts[0].isdigit() else 0
+                ticker = parts[1] if len(parts) > 1 else ""
+            for p in positions:
+                if (
+                    int(p.get("portfolio_id") or 0) == pid
+                    and str(p.get("ticker") or "") == ticker
+                ):
+                    target.add((pid, ticker))
+
+    for item in capped:
+        rule_id = str(item["rule_id"])
+        subject_key = str(item.get("subject_key") or "")
+        if rule_id == RULE_WATCHLIST:
+            ticker = str((item.get("subject") or {}).get("ticker") or "").upper()
+            surfaced_watchlist.add(f"watchlist:{ticker}")
+        else:
+            _mark_positions(
+                rule_id, subject_key, item.get("subject"), surfaced_positions
+            )
+    for entry in suppressed_keys:
+        rule_id = str(entry.get("rule_id") or "")
+        subject_key = str(entry.get("subject_key") or "")
+        if rule_id == RULE_WATCHLIST:
+            suppressed_watchlist.add(subject_key)
+        else:
+            _mark_positions(rule_id, subject_key, None, suppressed_positions)
+
     eval_rows: list[tuple[str, str, str]] = []
     not_suggested: list[dict[str, Any]] = []
     for eval_key, position, reason in position_rows:
         key = (int(position.get("portfolio_id") or 0), str(position.get("ticker") or ""))
-        if key in candidate_positions:
+        if key in surfaced_positions:
             outcome = "candidate"
             reason_code = None
         else:
             outcome = "none"
-            reason_code = reason or "no_trigger"
-            detail = "position excluded from screening" if reason else "no screening trigger"
+            if key in suppressed_positions:
+                reason_code = "suppressed_cap"
+                detail = "candidate suppressed by caps (see suppressed count)"
+            else:
+                reason_code = reason or "no_trigger"
+                detail = (
+                    "position excluded from screening" if reason else "no screening trigger"
+                )
             not_suggested.append(
                 {
                     "subject_key": eval_key,
@@ -1322,17 +1439,21 @@ def generate_suggestions(
             )
         eval_rows.append((eval_key, outcome, reason_code or ""))
     for subject_key, entry, reason in watchlist_rows:
-        if subject_key in candidate_watchlist:
+        if subject_key in surfaced_watchlist:
             outcome = "candidate"
             reason_code = None
         else:
             outcome = "none"
-            reason_code = reason or "no_trigger"
-            detail = (
-                "watchlist item excluded from screening"
-                if reason
-                else "no screening trigger"
-            )
+            if subject_key in suppressed_watchlist:
+                reason_code = "suppressed_cap"
+                detail = "candidate suppressed by caps (see suppressed count)"
+            else:
+                reason_code = reason or "no_trigger"
+                detail = (
+                    "watchlist item excluded from screening"
+                    if reason
+                    else "no screening trigger"
+                )
             not_suggested.append(
                 {
                     "subject_key": subject_key,
@@ -1482,21 +1603,48 @@ def load_watchlist_data(
     return items, syntheses
 
 
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DATE_ONLY_KEYS = {
+    "as_of",
+    "snapshot_date",
+    "price_date",
+    "fx_date",
+    "synthesis_as_of",
+    "resolved_at",
+}
+
+
+def _normalize_material(value: Any) -> Any:
+    if isinstance(value, str):
+        return _DATE_RE.sub("<date>", value)
+    if isinstance(value, dict):
+        return {
+            k: _normalize_material(v)
+            for k, v in value.items()
+            if k not in _DATE_ONLY_KEYS
+        }
+    if isinstance(value, (list, tuple)):
+        return [_normalize_material(v) for v in value]
+    return value
+
+
 def _material_payload(item: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "rule_id": item.get("rule_id"),
-        "kind": item.get("kind"),
-        "severity": item.get("severity"),
-        "priority": item.get("priority"),
-        "subject": item.get("subject"),
-        "title": item.get("title"),
-        "rationale": item.get("rationale"),
-        "downside": item.get("downside"),
-        "limitations": item.get("limitations"),
-        "evidence": item.get("evidence"),
-        "freshness": item.get("freshness"),
-        "disclaimer_key": item.get("disclaimer_key"),
-    }
+    """Stable state signature: date-only fields do not count as change."""
+    return _normalize_material(
+        {
+            "rule_id": item.get("rule_id"),
+            "kind": item.get("kind"),
+            "severity": item.get("severity"),
+            "priority": item.get("priority"),
+            "subject": item.get("subject"),
+            "title": item.get("title"),
+            "rationale": item.get("rationale"),
+            "downside": item.get("downside"),
+            "limitations": item.get("limitations"),
+            "evidence": item.get("evidence"),
+            "disclaimer_key": item.get("disclaimer_key"),
+        }
+    )
 
 
 def persist_suggestions(
@@ -1507,21 +1655,27 @@ def persist_suggestions(
     now: datetime | None = None,
     cooldown_days: int = COOLDOWN_DAYS,
 ) -> dict[str, Any]:
-    """Persist items with anti-spam state; return emitted/resolved/today_active."""
+    """Persist items with anti-spam state.
+
+    Returns ``emitted`` (new/changed/cooldown transitions), ``resolved`` (new
+    resolved transitions), ``today_active`` (all current active payload items
+    for the daily briefing) and ``resolved_today`` (resolved notices emitted
+    today, kept for same-day reruns).
+    """
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
     now_iso = now.isoformat(timespec="seconds")
     today = now.astimezone(WARSAW).date()
     emitted: list[dict[str, Any]] = []
-    today_active: list[dict[str, Any]] = []
     resolved: list[dict[str, Any]] = []
     suppressed_keys = {
         (str(e.get("rule_id")), str(e.get("subject_key")))
         for e in (payload.get("meta", {}).get("suppressed_keys") or [])
     }
     current_keys: set[tuple[str, str]] = set()
-    for item in payload.get("suggestions") or []:
+    current_items = list(payload.get("suggestions") or [])
+    for item in current_items:
         rule_id = str(item["rule_id"])
         subject_key = str(item.get("subject_key") or "")
         current_keys.add((rule_id, subject_key))
@@ -1534,8 +1688,9 @@ def persist_suggestions(
         serialized = json.dumps(item, ensure_ascii=False, sort_keys=True)
         if existing is None:
             conn.execute(
-                "DELETE FROM suggestions WHERE id = ? AND status = 'resolved'",
-                (item["id"],),
+                "DELETE FROM suggestions WHERE subscriber_id = ? AND rule_id = ? "
+                "AND subject_key = ? AND status = 'resolved'",
+                (subscriber_id, rule_id, subject_key),
             )
             conn.execute(
                 "INSERT INTO suggestions "
@@ -1554,7 +1709,6 @@ def persist_suggestions(
                 ),
             )
             emitted.append(item)
-            today_active.append(item)
             continue
         old_payload = json.loads(existing["payload_json"])
         old_material = json.dumps(
@@ -1568,13 +1722,17 @@ def persist_suggestions(
         if old_material != new_material or cooldown_elapsed:
             conn.execute(
                 "UPDATE suggestions SET id = ?, payload_json = ?, kind = ?, "
-                "last_emitted_at = ? WHERE id = ?",
-                (item["id"], serialized, item["kind"], now_iso, existing["id"]),
+                "last_emitted_at = ? WHERE subscriber_id = ? AND id = ?",
+                (
+                    item["id"],
+                    serialized,
+                    item["kind"],
+                    now_iso,
+                    subscriber_id,
+                    existing["id"],
+                ),
             )
             emitted.append(item)
-            today_active.append(item)
-        elif old_last.astimezone(WARSAW).date() == today:
-            today_active.append(item)
     active_rows = conn.execute(
         "SELECT * FROM suggestions WHERE subscriber_id = ? AND status = 'active'",
         (subscriber_id,),
@@ -1585,8 +1743,8 @@ def persist_suggestions(
             continue
         conn.execute(
             "UPDATE suggestions SET status = 'resolved', last_emitted_at = ? "
-            "WHERE id = ?",
-            (now_iso, row["id"]),
+            "WHERE subscriber_id = ? AND id = ?",
+            (now_iso, subscriber_id, row["id"]),
         )
         resolved.append(
             {
@@ -1600,7 +1758,31 @@ def persist_suggestions(
             }
         )
     conn.commit()
-    return {"emitted": emitted, "resolved": resolved, "today_active": today_active}
+    resolved_today: list[dict[str, Any]] = []
+    for row in conn.execute(
+        "SELECT * FROM suggestions WHERE subscriber_id = ? AND status = 'resolved'",
+        (subscriber_id,),
+    ).fetchall():
+        last = _parse_dt(row["last_emitted_at"])
+        if last is None or last.astimezone(WARSAW).date() != today:
+            continue
+        resolved_today.append(
+            {
+                "id": row["id"],
+                "rule_id": row["rule_id"],
+                "subject_key": row["subject_key"],
+                "kind": "resolved",
+                "status": "resolved",
+                "resolved_at": row["last_emitted_at"],
+                "title": json.loads(row["payload_json"]).get("title"),
+            }
+        )
+    return {
+        "emitted": emitted,
+        "resolved": resolved,
+        "today_active": current_items,
+        "resolved_today": resolved_today,
+    }
 
 
 def evaluate_and_persist_suggestions(
@@ -1609,10 +1791,12 @@ def evaluate_and_persist_suggestions(
     now: datetime | None = None,
     subscriber_id: int = 0,
     placement_queries: Sequence[dict[str, Any]] | None = None,
+    report: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Load DB inputs, run the pure engine, persist anti-spam state."""
     now = now or datetime.now(UTC)
-    report = compute_pl_report(conn, now=now)
+    if report is None:
+        report = compute_pl_report(conn, now=now)
     watchlist, syntheses = load_watchlist_data(conn, now=now)
     payload = generate_suggestions(
         report,
@@ -1635,9 +1819,9 @@ def format_suggestions_section(
 ) -> str:
     """Format suggestion items as Discord text with mandatory disclaimers."""
     lang = language if language in {"pl", "en"} else "pl"
-    if title is None:
-        title = "Screening notes" if lang == "en" else "Notatki przeglądowe"
-    lines = [f"**{title}**"]
+    lines: list[str] = []
+    if title:
+        lines.append(f"**{title}**")
     for item in items:
         item_title = (item.get("title") or {}).get(lang) or (item.get("title") or {}).get("en") or ""
         rationale = (item.get("rationale") or {}).get(lang) or (item.get("rationale") or {}).get("en") or ""
@@ -1648,8 +1832,12 @@ def format_suggestions_section(
         if downside:
             lines.append(f"  {downside}")
     for resolved_item in resolved or []:
-        title = resolved_item.get("title") or {}
-        resolved_title = title.get(lang) or title.get("en") or resolved_item.get("rule_id", "")
+        resolved_title_map = resolved_item.get("title") or {}
+        resolved_title = (
+            resolved_title_map.get(lang)
+            or resolved_title_map.get("en")
+            or resolved_item.get("rule_id", "")
+        )
         lines.append(
             f"- Resolved: {resolved_title}"
             if lang == "en"
@@ -1658,27 +1846,27 @@ def format_suggestions_section(
     if meta:
         counts = meta.get("counts") or {}
         suppressed = meta.get("suppressed", 0)
+        shown = len(items) + len(resolved or [])
         if lang == "en":
             lines.append(
-                f"Evaluated: {counts.get('evaluated', 0)}; surfaced: "
-                f"{counts.get('candidates', 0)}; not surfaced: "
-                f"{counts.get('none', 0)}; suppressed by caps: {suppressed}."
+                f"Shown in this section: {shown}; evaluated overall: "
+                f"{counts.get('evaluated', 0)}; not surfaced overall: "
+                f"{counts.get('none', 0)}; suppressed by caps overall: {suppressed}."
             )
         else:
             lines.append(
-                f"Oceniono: {counts.get('evaluated', 0)}; pokazano: "
-                f"{counts.get('candidates', 0)}; bez wyniku: "
-                f"{counts.get('none', 0)}; wstrzymane limitem: {suppressed}."
+                f"Pokazano w tej sekcji: {shown}; oceniono łącznie: "
+                f"{counts.get('evaluated', 0)}; bez wyniku łącznie: "
+                f"{counts.get('none', 0)}; wstrzymane limitem łącznie: {suppressed}."
             )
         if meta.get("suppressed_warnings"):
-            keys = ", ".join(
-                f"{w.get('rule_id')}:{w.get('reason_code')}"
-                for w in meta["suppressed_warnings"]
-            )
+            coverage_pct = MIN_WARNING_COVERAGE * 100
             lines.append(
-                f"Warnings suppressed: {keys}"
+                f"Concentration/currency warnings withheld: coverage below "
+                f"{coverage_pct:.0f}%."
                 if lang == "en"
-                else f"Wstrzymane ostrzeżenia: {keys}"
+                else f"Ostrzeżenia o koncentracji i walutach wstrzymane: pokrycie "
+                f"poniżej {coverage_pct:.0f}%."
             )
     lines.append("")
     lines.append(DISCLAIMER[lang])

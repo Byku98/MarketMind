@@ -60,9 +60,6 @@ LABELS: dict[str, dict[str, Any]] = {
             "Podsumowanie portfela wraz z wynikami i rekomendacjami "
             "nie jest jeszcze dostępne w tej wersji."
         ),
-        "missing_suggestions": (
-            "Rekomendacje kupna/sprzedaży nie są jeszcze dostępne w tej wersji."
-        ),
         "missing_investors": (
             "Śledzenie publicznych portfeli nie jest jeszcze dostępne w tej wersji."
         ),
@@ -96,9 +93,6 @@ LABELS: dict[str, dict[str, Any]] = {
         "missing_portfolio": (
             "Portfolio summary with performance and suggestions is not "
             "available in this version yet."
-        ),
-        "missing_suggestions": (
-            "Buy/sell suggestions are not available in this version yet."
         ),
         "missing_investors": (
             "Public portfolio tracking is not available in this version yet."
@@ -252,12 +246,43 @@ def compose_briefing(
     etf_analyses = [item for item in companies if item[1] == "etf"]
     pl_report = compute_pl_report(conn, now=now)
     has_portfolio = bool(pl_report["positions"])
+    placement_queries: list[dict[str, Any]] = []
+    placement_seen: set[tuple[str, str, str]] = set()
+    for position in pl_report["positions"]:
+        tier = position.get("tier_bucket")
+        kind = position.get("instrument_kind")
+        currency = str(position.get("currency") or "PLN")
+        if tier not in {"long", "savings"} or not kind:
+            continue
+        wallet_reason = (
+            "snapshot_stale"
+            if "snapshot_stale" in (position.get("issues") or [])
+            else "negative_units"
+            if "negative_units" in (position.get("issues") or [])
+            else None
+        )
+        if wallet_reason is not None:
+            continue
+        key = (str(tier), str(kind), currency)
+        if key in placement_seen:
+            continue
+        placement_seen.add(key)
+        placement_queries.append(
+            {
+                "tier": str(tier),
+                "instrument_kind": str(kind),
+                "currency": currency,
+            }
+        )
     suggestion_payload, suggestion_state = evaluate_and_persist_suggestions(
-        conn, now=now
+        conn,
+        now=now,
+        placement_queries=placement_queries,
+        report=pl_report,
     )
     suggestion_meta = suggestion_payload["meta"]
     active_suggestions = list(suggestion_state.get("today_active") or [])
-    resolved_suggestions = list(suggestion_state.get("resolved") or [])
+    resolved_suggestions = list(suggestion_state.get("resolved_today") or [])
 
     def _is_daily_item(rule_id: str) -> bool:
         return rule_id in {RULE_WATCHLIST, RULE_CURRENCY}
@@ -327,7 +352,6 @@ def compose_briefing(
                     language=resolved_language,
                     meta=suggestion_meta,
                     resolved=daily_resolved,
-                    title=labels["suggestions"],
                 ),
             }
         )
@@ -350,7 +374,6 @@ def compose_briefing(
                     language=resolved_language,
                     meta=suggestion_meta,
                     resolved=purchased_resolved,
-                    title=labels["suggestions"],
                 ),
             }
         )

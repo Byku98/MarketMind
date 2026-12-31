@@ -324,14 +324,32 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       active/resolved anti-spam (content change or 7-day cooldown re-emit,
       one resolved note, same-day idempotent briefing payload). Composer
       wires #purchased (holding blockers/placement/tier/concentration) and
-      #daily (watchlist + currency warnings) with disclaimer footer, counts,
-      suppressed count, as-of dates. Tests: `tests/test_suggestions.py` 17
-      cases covering investor mandatory list (tier-name anti-inference,
-      no P/L-only triggers, negative/zero units, cost conflict + coverage
-      suppression, stale wallet, price/FX gating, bond caveat, duplicate
-      aggregation, watchlist freshness/no-LLM, determinism, persistence,
-      caps, wording lint, placement, composer); full suite **173 passed**;
-      ruff clean. **Deferred (documented):** sizing/cash allocation,
+      #daily (watchlist + currency warnings) with disclaimer footer, counts
+      (shown in section + overall evaluated/not-surfaced/suppressed), as-of
+      dates; composer also generates placement notes for assigned
+      tier/instrument classes held (wrapper omitted default, static caps,
+      OKI note). Tests: `tests/test_suggestions.py` 23 cases covering
+      investor mandatory list (tier-name anti-inference, no P/L-only
+      triggers, negative/zero units, cost conflict + coverage suppression,
+      stale wallet, price/FX gating, bond caveat, duplicate aggregation,
+      watchlist freshness/no-LLM, determinism, persistence, caps, wording
+      lint, placement, composer) + review-fix cases (currency threshold/
+      aggregation/suppression, watchlist concentration exclusion under low
+      coverage, day-2 active visibility + date-normalized anti-spam +
+      cooldown branch, resolved notice same-day persistence + pruning,
+      multi-tenant composite PK, PL/resolved formatting, IKE/IKZE gating,
+      36-month horizon wording, no raw codes/duplicate headings);
+      full suite **179 passed**; ruff clean. Review fixes: material signature
+      normalizes dates (no daily false change; 7-day cooldown reachable),
+      current active items stay visible in next-day composer while
+      `emitted` tracks new/change/cooldown transitions, resolved notices kept
+      same-day, per-section shown counts, single heading, placement notes
+      wired into composer, IKE/IKZE only long tier + >=60m, watchlist
+      exclusion independent of coverage suppression, cap-suppressed eval
+      rows reason `suppressed_cap`, composite PK `(subscriber_id, id)`,
+      resolved rows pruned per subject, translated coverage/suppressed
+      wording, single OKI note, Polish placement labels. **Deferred
+      (documented):** sizing/cash allocation,
       contribution-room tracking, OKI live, risk profile/horizon/suitability,
       realized/tax logic, bond maturity ladder, volatility/turnover filters,
       optional LLM rephrasing (all tied to #63/6.6/later risk-profile).

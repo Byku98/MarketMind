@@ -48,18 +48,27 @@ Format per entry:
 - Composer wiring: `#purchased` gets holding blockers/placement/tier/
   concentration notes; `#daily` gets watchlist + currency warnings; P/L
   sections preserved; empty-day behavior preserved.
-- Tests: `tests/test_suggestions.py` 17 cases covering all investor
-  mandatory edges (all tiers NULL + IKE/Oszczędności names → zero inferred
-  targets; P/L down 40%/up 80% → no candidate; negative units blocks only
-  wallet; zero units; cost conflict + coverage suppression; snapshot_stale;
-  stale price/prior close; FX missing/fresh caveat; bond valuation caveat
-  no gain wording; duplicate cross-wallet concentration single warning;
-  watchlist synthesis freshness + no LLM call; determinism/IDs/reconcile;
-  caps; persistence idempotence/change/resolution/cooldown; placement
-  defaults/static caps/OKI; wording lint/empty downside; composer render
-  footer/counts/dates). Migration 0008 tests; full suite **173 passed**;
-  ruff clean. Live myfund smoke: 16 holdings all unassigned/no FX → only
-  precondition + coverage warning, 0 candidates, explicit reasons.
+- Tests: `tests/test_suggestions.py` 23 cases covering all investor
+  mandatory edges + review fixes (day-2 active visibility, date-normalized
+  material + cooldown branch, resolved_today same-day/rendering, currency
+  rule, low-coverage watchlist exclusion, IKE gating, 36m wording, PL
+  format, multi-tenant PK, row pruning, cap-suppressed reconciliation).
+  Migration 0008 tests; full suite **179 passed**; ruff clean. Live myfund
+  smoke: 16 holdings all unassigned/no FX → only precondition + coverage
+  warning, 0 candidates, explicit reasons.
+- Reviewer verdict FAIL; all findings addressed: material signature
+  normalizes date-only fields and `today_active` carries all current active
+  items (no daily spam / no silent 7-day gap; cooldown reachable); footer
+  shows section shown count + overall counts (no double count / duplicate
+  heading); placement notes wired into composer from assigned holdings;
+  IKE/IKZE gating only long tier >=60m; watchlist concentration exclusion
+  computed independently of coverage suppression; cap-suppressed eval rows
+  become `suppressed_cap`; resolved rows pruned per subject + `resolved_today`
+  survives same-day reruns; composite PK `(subscriber_id, id)`; user-facing
+  coverage/suppressed wording translated with no raw rule/issue codes;
+  single OKI note; Polish placement labels + 13–59m horizon wording;
+  removed dead labels/append; optional precomputed report passed to
+  evaluation; tests strengthened.
 - Docs: roadmap 3.6 implemented + deferred; architecture module/DB sketch;
   TODO index; live issue comment with investor verdict.
 
@@ -73,7 +82,7 @@ all tied to #63/6.6/later.
 
 **Branch state:** `feat/suggestion-engine` → PR #98 (squash); production `v0.2.0`.
 
-**Next:** Commit/push PR, reviewer gate, merge/close #33; then #34 low
+**Next:** Merge PR #98/#33 after review fixes commit; then #34 low
 priority; Phase 3 release still blocked on server LLM/Discord env + user OK.
 
 ## 2026-12-31 — Snapshot unrealized P/L engine implemented (#32 investor gate)

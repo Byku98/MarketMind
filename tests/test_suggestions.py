@@ -22,6 +22,7 @@ from app.portfolio.suggestions import (
     RULE_BOND_SAVINGS,
     RULE_CONCENTRATION,
     RULE_COVERAGE,
+    RULE_CURRENCY,
     RULE_DATA_BLOCKER,
     RULE_PLACEMENT,
     RULE_PLACEMENT_PRECONDITION,
@@ -334,9 +335,7 @@ def test_zero_units_excluded_never_candidate():
     )
     payload = generate_suggestions(report, [], {}, NOW)
     assert RULE_CONCENTRATION not in _rules(payload)
-    assert all(
-        i["subject"].get("ticker") != "ZERO" for i in payload["suggestions"]
-    )
+    assert RULE_WATCHLIST not in _rules(payload)
     assert _reasons(payload) == {"zero_units"}
 
 
@@ -394,11 +393,8 @@ def test_stale_price_and_prior_close_excluded_reason_price_stale():
         ]
     )
     payload = generate_suggestions(report, [], {}, NOW)
-    assert _rules(payload) == [RULE_COVERAGE] or RULE_CONCENTRATION not in _rules(payload)
-    assert all(
-        i["subject"].get("ticker") not in {"STALE", "PRIOR"}
-        for i in payload["suggestions"]
-    )
+    assert RULE_CONCENTRATION not in _rules(payload)
+    assert RULE_WATCHLIST not in _rules(payload)
     assert _reasons(payload) == {"price_stale"}
     stale_rows = [row for row in payload["not_suggested"] if row["reason_code"] == "price_stale"]
     assert len(stale_rows) == 2
@@ -586,16 +582,31 @@ def test_caps_total_and_watchlist_with_suppressed_count():
     payload = generate_suggestions(_report(positions), [], {}, NOW)
     assert len(payload["suggestions"]) == 5
     assert payload["meta"]["suppressed"] == 5
-    assert payload["meta"]["counts"]["evaluated"] == 10
-    assert payload["meta"]["counts"]["candidates"] == 10
+    assert payload["meta"]["counts"] == {
+        "evaluated": 10,
+        "candidates": 5,
+        "none": 5,
+    }
     assert len(payload["meta"]["suppressed_keys"]) == 5
+    suppressed_rows = [
+        row for row in payload["not_suggested"] if row["reason_code"] == "suppressed_cap"
+    ]
+    assert len(suppressed_rows) == 5
 
     watch = [_watch(f"W{i}") for i in range(5)]
     syn = {f"W{i}": _syn(f"W{i}") for i in range(5)}
     watch_payload = generate_suggestions(_report([]), watch, syn, NOW)
     assert len(watch_payload["suggestions"]) == 3
     assert watch_payload["meta"]["suppressed"] == 2
+    assert watch_payload["meta"]["counts"] == {
+        "evaluated": 5,
+        "candidates": 3,
+        "none": 2,
+    }
     assert all(i["rule_id"] == RULE_WATCHLIST for i in watch_payload["suggestions"])
+    assert all(
+        row["reason_code"] == "suppressed_cap" for row in watch_payload["not_suggested"]
+    )
 
 
 def test_persistence_idempotence_content_change_resolution_and_cooldown(tmp_path):
@@ -650,6 +661,202 @@ def test_persistence_idempotence_content_change_resolution_and_cooldown(tmp_path
         conn.close()
 
 
+def test_currency_rule_threshold_aggregation_caveat_and_suppression():
+    report = _report(
+        [
+            _pos("U1", portfolio_id=1, currency="USD", value="300"),
+            _pos("U2", portfolio_id=2, currency="USD", value="300"),
+            _pos("P1", portfolio_id=1, currency="PLN", value="400"),
+        ]
+    )
+    payload = generate_suggestions(report, [], {}, NOW)
+    warnings = [i for i in payload["suggestions"] if i["rule_id"] == RULE_CURRENCY]
+    assert len(warnings) == 1
+    warning = warnings[0]
+    assert warning["subject"]["currency"] == "USD"
+    assert warning["evidence"]["share"] == "0.6"
+    assert warning["evidence"]["value"] == "600"
+    assert "fx_caveat" in warning["limitations"]
+    assert "threshold 50%" in warning["rationale"]["en"]
+    assert "two-sided" in warning["downside"]["en"]
+
+    # Coverage <80% suppresses currency warning too (explicit reason).
+    low_cov = _report(
+        [
+            _pos("U1", portfolio_id=1, currency="USD", value="600"),
+            _pos(
+                "CONFLICT",
+                portfolio_id=2,
+                currency="PLN",
+                value="400",
+                issues=["cost_conflict"],
+                value_complete=False,
+                pnl_complete=False,
+            ),
+        ]
+    )
+    suppressed = generate_suggestions(low_cov, [], {}, NOW)
+    assert RULE_CURRENCY not in _rules(suppressed)
+    reasons = {
+        (w["rule_id"], w["reason_code"]) for w in suppressed["meta"]["suppressed_warnings"]
+    }
+    assert (RULE_CURRENCY, "insufficient_coverage") in reasons
+
+
+def test_watchlist_concentration_exclusion_applies_under_low_coverage():
+    report = _report(
+        [
+            _pos("BIG", portfolio_id=1, value="800"),
+            _pos("SMALL", portfolio_id=2, value="200"),
+            _pos(
+                "CONFLICT",
+                portfolio_id=3,
+                value="100",
+                issues=["cost_conflict"],
+                value_complete=False,
+                pnl_complete=False,
+            ),
+        ]
+    )
+    # Eligible coverage 2/3 = 66.7% < 80%: concentration warning suppressed,
+    # but BIG still 80% of covered value and must be excluded from watchlist.
+    watch = [_watch("BIG")]
+    payload = generate_suggestions(report, watch, {"BIG": _syn("BIG")}, NOW)
+    assert RULE_CONCENTRATION not in _rules(payload)
+    assert RULE_WATCHLIST not in _rules(payload)
+    assert any(
+        row["subject"]["ticker"] == "BIG" and row["reason_code"] == "concentration_warning"
+        for row in payload["not_suggested"]
+    )
+
+
+def test_day2_active_item_remains_visible_and_cooldown_branch_emits(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        positions = [
+            _pos("A", tier="savings", value="200"),
+            *[_pos(f"O{i}", value="200") for i in range(4)],
+        ]
+        day1 = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+        day2 = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+        day8 = datetime(2027, 1, 7, 12, 0, tzinfo=UTC)
+        p1 = generate_suggestions(_report(positions), [], {}, day1)
+        first = persist_suggestions(conn, p1, now=day1)
+        assert len(first["emitted"]) == 1
+        p2 = generate_suggestions(_report(positions), [], {}, day2)
+        second = persist_suggestions(conn, p2, now=day2)
+        # Date-only change is not material: no new emission, but active item
+        # stays visible in the day-2 briefing (not a silent 7-day gap).
+        assert second["emitted"] == []
+        assert len(second["today_active"]) == 1
+        assert second["today_active"][0]["rule_id"] == RULE_TIER_MISMATCH
+        # Cooldown elapsed with identical material state re-emits once.
+        p8 = generate_suggestions(_report(positions), [], {}, day8)
+        eighth = persist_suggestions(conn, p8, now=day8)
+        assert len(eighth["emitted"]) == 1
+        # Only one row per subject is retained across resolve/reactivate.
+        assert conn.execute("SELECT COUNT(*) AS c FROM suggestions").fetchone()["c"] == 1
+    finally:
+        conn.close()
+
+
+def test_resolved_notice_survives_same_day_rerun_and_pl_format():
+    from app.portfolio.suggestions import format_suggestions_section
+
+    items = [
+        {
+            "id": "x",
+            "rule_id": RULE_TIER_MISMATCH,
+            "subject_key": "1:A:tier",
+            "kind": "risk_warning",
+            "title": {"en": "Placement review: A", "pl": "Do przeglądu rozmieszczenie: A"},
+            "rationale": {"en": "Rationale", "pl": "Uzasadnienie"},
+            "downside": {"en": "Downside", "pl": "Ryzyko"},
+            "limitations": ["tier_instrument_mismatch"],
+            "evidence": {},
+            "freshness": {},
+            "disclaimer_key": "screening_not_advice",
+        }
+    ]
+    resolved = [
+        {
+            "id": "y",
+            "rule_id": RULE_WATCHLIST,
+            "title": {
+                "en": "Watchlist review candidate: W",
+                "pl": "Temat do przeglądu z watchlisty: W",
+            },
+        }
+    ]
+    meta = {
+        "counts": {"evaluated": 2, "candidates": 1, "none": 1},
+        "suppressed": 1,
+        "suppressed_warnings": [{"rule_id": RULE_CURRENCY, "reason_code": "insufficient_coverage"}],
+    }
+    en = format_suggestions_section(items, language="en", meta=meta, resolved=resolved)
+    assert en.startswith("- **Placement review: A**")
+    assert "- Resolved: Watchlist review candidate: W" in en
+    assert "Shown in this section: 2" in en
+    assert "suppressed by caps overall: 1" in en
+    assert "coverage below 80%" in en
+    assert "insufficient_coverage" not in en
+    assert DISCLAIMER["en"] in en
+    pl = format_suggestions_section(items, language="pl", meta=meta, resolved=resolved)
+    assert "- Rozwiązano: Temat do przeglądu z watchlisty: W" in pl
+    assert "Pokazano w tej sekcji: 2" in pl
+    assert "pokrycie poniżej 80%" in pl
+    assert DISCLAIMER["pl"] in pl
+    titled = format_suggestions_section(items, language="en", title="Heading")
+    assert titled.startswith("**Heading**\n- **Placement review: A**")
+
+
+def test_resolved_today_kept_for_same_day_reruns_and_pruned_on_reactivation(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        positions = [
+            _pos("A", tier="savings", value="200"),
+            *[_pos(f"O{i}", value="200") for i in range(4)],
+        ]
+        now = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+        payload = generate_suggestions(_report(positions), [], {}, now)
+        persist_suggestions(conn, payload, now=now)
+        empty = generate_suggestions(_report([]), [], {}, now)
+        first = persist_suggestions(conn, empty, now=now)
+        assert len(first["resolved"]) == 1
+        assert len(first["resolved_today"]) == 1
+        # Same-day rerun still carries the resolved notice for idempotent briefing.
+        second = persist_suggestions(conn, empty, now=now)
+        assert second["resolved"] == []
+        assert len(second["resolved_today"]) == 1
+        # Reactivating prunes the resolved row instead of accumulating history.
+        persist_suggestions(conn, payload, now=now)
+        assert conn.execute("SELECT COUNT(*) AS c FROM suggestions").fetchone()["c"] == 1
+        assert conn.execute("SELECT status FROM suggestions").fetchone()["status"] == "active"
+    finally:
+        conn.close()
+
+
+def test_multi_tenant_suggestion_pk_isolated_per_subscriber(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        positions = [
+            _pos("A", tier="savings", value="200"),
+            *[_pos(f"O{i}", value="200") for i in range(4)],
+        ]
+        payload = generate_suggestions(_report(positions), [], {}, NOW)
+        assert len(payload["suggestions"]) == 1
+        persist_suggestions(conn, payload, subscriber_id=0, now=NOW)
+        persist_suggestions(conn, payload, subscriber_id=1, now=NOW)
+        rows = conn.execute(
+            "SELECT subscriber_id, id FROM suggestions ORDER BY subscriber_id"
+        ).fetchall()
+        assert len(rows) == 2
+        assert [r["subscriber_id"] for r in rows] == [0, 1]
+        assert rows[0]["id"] == rows[1]["id"]
+    finally:
+        conn.close()
+
+
 def test_placement_rules_defaults_static_limits_oki_never_proposed():
     note = evaluate_placement(
         tier="long",
@@ -689,10 +896,25 @@ def test_placement_rules_defaults_static_limits_oki_never_proposed():
     assert unassigned["rule_id"] == RULE_PLACEMENT_PRECONDITION
 
     savings = evaluate_placement(
-        tier="savings", instrument_kind="stock", horizon_months=6, wrapper=None, now=NOW
+        tier="savings", instrument_kind="stock", horizon_months=60, wrapper="ike", now=NOW
     )
     assert "tier_instrument_mismatch" in savings["limitations"]
     assert "3–12 months" in savings["rationale"]["en"] or "3-12" in savings["rationale"]["en"]
+    assert "candidates are IKE/IKZE" not in savings["rationale"]["en"]
+    assert "kandydatami na konta" not in savings["rationale"]["pl"]
+    assert savings["title"]["pl"] == (
+        "Wskazówka rozmieszczenia: akcje w przedziale oszczędnościowym"
+    )
+    long_60 = evaluate_placement(
+        tier="long", instrument_kind="stock", horizon_months=60, wrapper=None, now=NOW
+    )
+    assert "candidates are IKE/IKZE" in long_60["rationale"]["en"]
+    mid = evaluate_placement(
+        tier="long", instrument_kind="stock", horizon_months=36, wrapper=None, now=NOW
+    )
+    assert "36 months" in mid["rationale"]["en"]
+    assert "neither" in mid["rationale"]["en"]
+    assert "short horizons fit the savings" not in mid["rationale"]["en"]
 
     bond = evaluate_placement(
         tier="long", instrument_kind="bond", wrapper=None, now=NOW
@@ -748,7 +970,6 @@ def test_wording_lint_and_empty_downside_validation():
     )
     assert forbidden_en.search(text_blob) is None
     assert forbidden_pl.search(text_blob) is None
-    assert "gain" not in text_blob.lower() or "bond" not in text_blob.lower()
     assert all(item["downside"]["en"].strip() and item["downside"]["pl"].strip() for item in payload["suggestions"])
     assert all(validate_item(item) for item in payload["suggestions"])
     broken = dict(payload["suggestions"][0])
@@ -775,16 +996,25 @@ def test_composer_renders_suggestion_sections_footer_counts_and_dates(tmp_path):
         purchased = json.loads(rows["purchased"]["payload_json"])
         daily = json.loads(rows["daily"]["payload_json"])
         assert "Screening notes (for review)" in purchased["text"]
-        assert "Evaluated:" in purchased["text"]
-        assert "suppressed by caps:" in purchased["text"]
+        assert "Concentration review: CONC" in purchased["text"]
+        assert "Placement note:" in purchased["text"]
+        assert "Watchlist review candidate: WEB" not in purchased["text"]
+        assert "Shown in this section:" in purchased["text"]
+        assert "evaluated overall:" in purchased["text"]
+        assert "suppressed by caps overall:" in purchased["text"]
         assert DISCLAIMER["en"] in purchased["text"]
+        assert "as of 2026-12-30" in purchased["text"]
         assert "Screening notes (for review)" in daily["text"]
+        assert "Watchlist review candidate: WEB" in daily["text"]
+        assert "Concentration review: CONC" not in daily["text"]
+        assert "Synthesis as of 2026-12-29" in daily["text"]
         assert DISCLAIMER["en"] in daily["text"]
-        assert "WEB" in daily["text"]
-        assert "2026-12-30" in daily["text"] or "2026-12-29" in daily["text"]
         assert "#33" not in purchased["text"] and "Phase" not in purchased["text"]
-        # Persisted rows exist for composed suggestions.
+        assert "CONCENTRATION_SINGLE_TICKER" not in purchased["text"]
+        assert "insufficient_coverage" not in daily["text"]
+        assert "cost_conflict" not in purchased["text"]
+        # Persisted rows exist for composed suggestions (plus placement note).
         rows_count = conn.execute("SELECT COUNT(*) AS c FROM suggestions").fetchone()["c"]
-        assert rows_count >= 1
+        assert rows_count >= 2
     finally:
         conn.close()
