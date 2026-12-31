@@ -12,7 +12,7 @@ Format per entry:
 
 ## 2026-12-31 — Bond screening note implemented (#34 investor gate)
 
-**Done:** Phase 3.7 (#34, last Phase 3 item) on `feat/bond-suggestion` → PR pending:
+**Done:** Phase 3.7 (#34, last Phase 3 item) on `feat/bond-suggestion` → PR #99:
 - Market-scout verified sources live; investor gate verdict **PASS on
   scope / CHANGES REQUIRED framing** implemented: no literal buy/no-buy;
   three states `review_candidate` / `no_clear_case` / `insufficient_data`;
@@ -33,18 +33,31 @@ Format per entry:
   excluded from collection cycle).
 - Composer un-degrades `#bonds` with current-month note; stale/missing shows
   degraded reason; no duplicate in #daily.
-- Tests `tests/test_bonds.py` 15 cases; migration 0009 + exact job sets;
-  full suite **194 passed**; ruff clean. Live smoke 2026-12-31: all sources
-  parsed clean; 4 inflation review candidates, TOS sale window closed
-  (official ended 30.12), OTS spread below, ROR/DOR margin below.
+- Tests `tests/test_bonds.py` 19 cases; migration 0009 + exact job sets;
+  full suite **198 passed**; ruff clean. Live re-smoke 2026-12-31 with shipped
+  `Accept: */*`: all sources parsed, no errors; 4 review candidates, TOS
+  sale window closed (official ended 30.12), ROR/DOR margin below, OTS
+  `insufficient_data` `source_conflict` (official no early-redemption fee vs
+  pinned feed 99.99).
+- Reviewer verdict FAIL; all findings fixed: NBP `Accept` header changed to
+  `*/*` (406 blocker) + mock header contract test; official offer pages now
+  parse early-redemption fee primary (current regime/no-fee), pinned feed
+  cross-check/fallback with fee conflict -> source_conflict; month-end-aware
+  6-month clamp; rollover mode tie prefers current month; `#bonds` composer
+  strips duplicate inner header; insufficient rows no longer
+  render spreads, non-insufficient rows render only own category benchmark;
+  test hygiene/boundary/rollover tests added; docs corrected after re-smoke.
 
-**Gotchas:** community pinned SHA has 2026-12 series only (upstream monthly
-scraper broken; 2027-01 missing) → January official rows lack fee → rows
-insufficient → note suppressed until pinned/feed updated; TOS Dec sale
+**Gotchas:** new-month series rely on official page for fee/margin now; DOR
+numeric margin is not on official page and comes from feed keyed by series
+code, so DOR stays `insufficient_data` for new months absent from the pinned
+cache until the feed/emission-letter source is updated; OTS currently
+conflicts (official says free early redemption, pinned cache 99.99) and is
+reported as `source_conflict` rather than picking a winner; TOS Dec sale
 window ends 30.12; no free retail yield/secondary prices; community repo has
-no license (documented attribution; owner accepted for internal feed use).
+no license (attribution documented).
 
-**Branch state:** `feat/bond-suggestion`; production `v0.2.0`.
+**Branch state:** `feat/bond-suggestion` → PR #99 (squash); production `v0.2.0`.
 
 **Next:** Reviewer gate #34; merge/close; Phase 3 code complete. Release tag
 still blocked on server LLM/Discord env + user OK.

@@ -380,10 +380,18 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       block/conflict/sale-window/all-insufficient, wording lint, determinism/
       idempotency/store, parsers + dual-source merge + fallback + conflict,
       job store/idempotence, job registration, composer current/stale);
-      full suite **194 passed**; ruff clean. Live smoke 2026-12-31: 8 official
-      pages + pinned cache + NBP 3.75 + CPI 3.1 parsed cleanly; 4 inflation
-      review candidates, TOS sale window closed (official ended 30.12), OTS
-      spread below, ROR/DOR margin below. **Deferred:** computed/real yields,
+      review fixes added: official fee parsing (current regime / no-fee),
+      OTS official-vs-community fee conflict, exact 50.00 fee and 6-month
+      month-end boundary, rollover tie preferring current month, NBP Accept
+      `*/*` header contract, benchmark-only spreads on non-insufficient rows,
+      single `#bonds` heading; **198 passed**; ruff clean.
+      Live re-smoke 2026-12-31 with shipped headers: all 8 official pages +
+      pinned cache + NBP 3.75 + CPI 3.1 parsed with no source errors; 4
+      inflation review candidates, TOS `no_clear_case` sale window closed
+      (official ended 30.12), ROR/DOR `no_clear_case` margin below, OTS
+      `insufficient_data` `source_conflict` (official page says free early
+      redemption vs pinned feed 99.99) — honest conflict, never picked.
+      **Deferred:** computed/real yields,
       secondary prices, after-tax, wrapper/allocation, tenor ladder,
       historical series, macro forecasting (needs separate investor gate).
 - [x] **3.8 Briefing composer** — sections: market overview, macro/country

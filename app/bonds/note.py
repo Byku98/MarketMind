@@ -9,6 +9,7 @@ yoy. No yield/secondary-market fabrication; no LLM; all arithmetic Decimal.
 
 from __future__ import annotations
 
+import calendar
 import hashlib
 import json
 import sqlite3
@@ -88,6 +89,10 @@ CONFLICT_LABELS = {
         "en": "sale month differs between official page and community feed",
         "pl": "miesiąc oferty różni się między stroną oficjalną a feedem społeczności",
     },
+    "early_redemption_fee": {
+        "en": "early-redemption fee differs between official page and community feed",
+        "pl": "opłata za wcześniejszy wykup różni się między stroną oficjalną a feedem społeczności",
+    },
 }
 DISCLAIMER = {
     "en": (
@@ -156,7 +161,8 @@ def _parse_iso_date(value: Any) -> date | None:
 def _add_months(day: date, months: int) -> date:
     year = day.year + (day.month - 1 + months) // 12
     month = (day.month - 1 + months) % 12 + 1
-    return date(year, month, min(day.day, 28))
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(day.day, last_day))
 
 
 def _month_age(month_str: str, as_of: date) -> int | None:
@@ -804,13 +810,21 @@ def _render(
                 + " | tenor: "
                 + (f"{tenor} months" if tenor is not None else "n/a")
             )
-            lines.append(
-                "  Spread vs NBP ref: "
-                + (f"{_signed(_dec(row['spread_ref_pp']))} pp" if row["spread_ref_pp"] is not None else "n/a")
-                + " | spread vs CPI yoy: "
-                + (f"{_signed(_dec(row['spread_cpi_pp']))} pp" if row["spread_cpi_pp"] is not None else "n/a")
-                + " (first period only)"
-            )
+            if row["state"] != "insufficient_data":
+                if row["category"] == "inflation_linked":
+                    spread_value = row["spread_cpi_pp"]
+                    lines.append(
+                        "  Spread vs CPI yoy: "
+                        + (f"{_signed(_dec(spread_value))} pp" if spread_value is not None else "n/a")
+                        + " (first period only)"
+                    )
+                else:
+                    spread_value = row["spread_ref_pp"]
+                    lines.append(
+                        "  Spread vs NBP ref: "
+                        + (f"{_signed(_dec(spread_value))} pp" if spread_value is not None else "n/a")
+                        + " (first period only)"
+                    )
             lines.append(f"  {row['rationale']['en']}")
             lines.append(f"  Downside: {row['downside']['en']}")
         else:
@@ -832,15 +846,21 @@ def _render(
                 + " | tenor: "
                 + (f"{tenor} miesięcy" if tenor is not None else "brak")
             )
-            spread_ref = _signed(_dec(row["spread_ref_pp"]))
-            spread_cpi = _signed(_dec(row["spread_cpi_pp"]))
-            lines.append(
-                "  Różnica wobec stopy referencyjnej NBP: "
-                + (f"{spread_ref} pp" if spread_ref is not None else "brak")
-                + " | różnica wobec CPI r/r: "
-                + (f"{spread_cpi} pp" if spread_cpi is not None else "brak")
-                + " (tylko pierwszy okres)"
-            )
+            if row["state"] != "insufficient_data":
+                if row["category"] == "inflation_linked":
+                    spread_cpi = _signed(_dec(row["spread_cpi_pp"]))
+                    lines.append(
+                        "  Różnica wobec CPI r/r: "
+                        + (f"{spread_cpi} pp" if spread_cpi is not None else "brak")
+                        + " (tylko pierwszy okres)"
+                    )
+                else:
+                    spread_ref = _signed(_dec(row["spread_ref_pp"]))
+                    lines.append(
+                        "  Różnica wobec stopy referencyjnej NBP: "
+                        + (f"{spread_ref} pp" if spread_ref is not None else "brak")
+                        + " (tylko pierwszy okres)"
+                    )
             lines.append(f"  {row['rationale']['pl']}")
             lines.append(f"  Ryzyko: {row['downside']['pl']}")
     lines.append("")

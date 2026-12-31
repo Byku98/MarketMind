@@ -22,6 +22,7 @@ from app.bonds.note import (
     MIN_MARGIN_PP,
     MIN_SPREAD_PP,
     TYPES,
+    _add_months,
     evaluate_bond_note,
     get_latest_bond_note,
     store_bond_note,
@@ -31,6 +32,7 @@ from app.collectors import bonds as bond_collector
 from app.collectors.bonds import (
     COMMUNITY_CACHE_URL,
     GUS_CPI_URL,
+    HTTP_HEADERS,
     NBP_REF_URL,
     OFFICIAL_BASE,
     OFFICIAL_SLUGS,
@@ -142,8 +144,9 @@ def _row(payload: dict, type_code: str) -> dict:
 
 
 def _official_html(type_code: str, code: str, *, sale_start="01.12.2026", sale_end="31.12.2026") -> str:
-    _, category, rate, margin, _, _ = OFFER_VALUES[type_code]
+    _, category, rate, margin, fee, _ = OFFER_VALUES[type_code]
     rate_pl = rate.replace(".", ",")
+    fee_pl = fee.replace(".", ",")
     if category == "inflation_linked":
         offer = (
             f"Oprocentowanie {rate_pl}% w pierwszym rocznym okresie odsetkowym, "
@@ -165,11 +168,16 @@ def _official_html(type_code: str, code: str, *, sale_start="01.12.2026", sale_e
             "okresach odsetkowych wyznaczane na podstawie stopy referencyjnej NBP "
             "i marży wskazanej w Liście emisyjnym."
         )
+    fee_html = (
+        "<p>Wcześniejsze zakończenie oszczędzania: opłata wynosi "
+        f"{fee_pl} zł od każdej obligacji.</p>"
+    )
     return (
         f"<html><body><h1>Obligacje</h1><p>Seria {code}</p><p>{offer}</p>"
         f"<p>Okres oprocentowania: {sale_start}-{sale_end}</p>"
         f"<p>Warunki sprzedaży: Sprzedaż: {sale_start} - {sale_end}</p>"
-        "<p>Cena sprzedaży jednej obligacji: 100,00 zł</p></body></html>"
+        + fee_html
+        + "<p>Cena sprzedaży jednej obligacji: 100,00 zł</p></body></html>"
     )
 
 
@@ -225,6 +233,9 @@ def _mock_client(
 
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
+        accept = request.headers.get("accept", "")
+        if url == NBP_REF_URL and "application/xml" in accept:
+            return httpx.Response(406, text="not acceptable")
         if url == NBP_REF_URL:
             return httpx.Response(200, content=nbp_text.encode("utf-8"))
         if url == GUS_CPI_URL:
@@ -392,11 +403,19 @@ def test_missing_nbp_ref_blocks_ref_dependent_rows_only():
         assert row["spread_ref_pp"] is None
     assert _row(payload, "EDO")["state"] == "review_candidate"
     assert "NBP reference rate: unavailable" in payload["rendered"]["en"]
+    # Insufficient rows must not render cross-benchmark spreads.
+    tos_block = payload["rendered"]["en"].split("TOS1229")[1].split("- **OTS")[0]
+    assert "Spread vs" not in tos_block
+    assert "Spread vs NBP ref" not in payload["rendered"]["en"].split("TOS1229")[1].split("- **OTS")[0]
+    # Review rows render only their own category benchmark.
+    edo_block = payload["rendered"]["en"].split("EDO1236")[1].split("- **COI")[0]
+    assert "Spread vs CPI yoy" in edo_block
+    assert "Spread vs NBP ref" not in edo_block
 
 
 def test_partial_missing_fields_conflict_sale_window_and_all_insufficient():
     types = {t: _type_entry(t) for t in TYPES}
-    types["EDO"] = _type_entry("EDO", fee="")  # fee None after parse? use explicit None below
+    types["EDO"] = _type_entry("EDO")
     types["EDO"]["early_redemption_fee"] = None
     types["COI"] = _type_entry("COI", conflicts=["first_rate"])
     types["ROS"] = _type_entry("ROS", sale_end="2026-11-30")  # closed
@@ -574,7 +593,8 @@ def test_official_failure_falls_back_to_community_pinned_and_conflict_blocks(tmp
     payload = evaluate_bond_note(inputs, now=NOW)
     rod = _row(payload, "ROD")
     assert rod["source"] == "community_pinned"
-    assert rod["state"] in {"review_candidate", "no_clear_case"}
+    assert rod["state"] == "review_candidate"
+    assert rod["spread_cpi_pp"] == "2.50"
 
     # Repo vs official conflict on EDO first rate -> insufficient_data/source_conflict.
     override = _community_json({"EDO1236": {"r1": 5.5}})
@@ -640,6 +660,103 @@ def test_run_bond_note_job_stores_once_and_counts(tmp_path):
         conn.close()
 
 
+def test_locked_fee_exact_boundary_and_six_month_month_length():
+    assert _add_months(date(2026, 12, 31), 6) == date(2027, 6, 30)
+    types = {t: _type_entry(t) for t in TYPES}
+    # Exactly 50.00 fee is locked; maturity 2027-06-29 is within 6 months of 2026-12-31.
+    types["OTS"] = _type_entry(
+        "OTS", code="OTS0627", first_rate="9.00", fee="50.00", category="fixed"
+    )
+    payload = evaluate_bond_note(_inputs(types=types), now=NOW)
+    ots = _row(payload, "OTS")
+    assert ots["state"] == "review_candidate"  # locked fee exception applies
+    # Morning: expiry one day past six months -> locked no_clear.
+    types["OTS"] = _type_entry(
+        "OTS", code="OTS0727", first_rate="9.00", fee="50.00", category="fixed"
+    )
+    payload3 = evaluate_bond_note(_inputs(types=types), now=NOW)
+    assert _row(payload3, "OTS")["state"] == "no_clear_case"
+    assert _row(payload3, "OTS")["reason_code"] == "early_redemption_prohibitive"
+    # 49.99 fee is below the lock threshold and does not gate.
+    types["OTS"] = _type_entry(
+        "OTS", code="OTS0727", first_rate="9.00", fee="49.99", category="fixed"
+    )
+    payload4 = evaluate_bond_note(_inputs(types=types), now=NOW)
+    assert _row(payload4, "OTS")["state"] == "review_candidate"
+
+
+def test_official_fee_parser_current_regime_and_ots_no_fee_conflict():
+    two_regimes = (
+        "<html><body><p>Seria EDO1236</p>"
+        "<p>Oprocentowanie 5,35% w pierwszym rocznym okresie odsetkowym, "
+        "w kolejnych rocznych okresach odsetkowych: marża 2,00% + inflacja</p>"
+        "<p>Sprzedaż: 01.12.2026 - 31.12.2026</p>"
+        "<p>Wcześniejsze zakończenie oszczędzania. Dla emisji zakupionych do "
+        "31 sierpnia 2024 r. opłata wynosi 2,00 zł od każdej obligacji "
+        "dziesięcioletniej. Dla emisji zakupionych od 1 września 2024 r. "
+        "opłata wynosi 3,00 zł od każdej obligacji dziesięcioletniej.</p>"
+        "</body></html>"
+    )
+    parsed = parse_official_offer(two_regimes, "EDO", now=date(2026, 12, 31))
+    assert parsed["early_redemption_fee"] == "3"
+
+    no_fee = (
+        "<html><body><p>Seria OTS0327</p>"
+        "<p>Oprocentowanie 2,00% w skali roku, stałe przez cały okres</p>"
+        "<p>Sprzedaż: 01.12.2026 - 31.12.2026</p>"
+        "<p>Wcześniejsze zakończenie oszczędzania: klient może to zrobić bez "
+        "żadnych opłat.</p></body></html>"
+    )
+    assert parse_official_offer(no_fee, "OTS", now=date(2026, 12, 31))[
+        "early_redemption_fee"
+    ] == "0"
+
+    # Build with no-fee OTS official page vs community 99.99 -> source_conflict.
+    client = _mock_client(official_override={"OTS": no_fee})
+    try:
+        inputs = build_bond_inputs(client, now=NOW)
+    finally:
+        client.close()
+    assert "early_redemption_fee" in inputs["types"]["OTS"]["conflicts"]
+    payload = evaluate_bond_note(inputs, now=NOW)
+    ots = _row(payload, "OTS")
+    assert ots["state"] == "insufficient_data"
+    assert ots["reason_code"] == "source_conflict"
+
+
+def test_offer_month_tie_prefers_current_month():
+    # Four pages still December, four January; now is January -> current month wins tie.
+    jan_types = {"EDO", "COI", "ROS", "ROD"}
+    override = {
+        t: _official_html(t, OFFER_VALUES[t][0], sale_start="01.01.2027", sale_end="31.01.2027")
+        for t in jan_types
+    }
+    now_jan = datetime(2027, 1, 2, 10, 0, tzinfo=UTC)
+    client = _mock_client(official_override=override)
+    try:
+        inputs = build_bond_inputs(client, now=now_jan)
+    finally:
+        client.close()
+    assert inputs["offer_month"] == "2027-01"
+
+
+def test_default_http_headers_avoid_nbp_406():
+    assert HTTP_HEADERS["Accept"] == "*/*"
+    assert "application/xml" not in HTTP_HEADERS["Accept"]
+    # The mock NBP host returns 406 for application/xml; shipped headers get 200.
+    client = _mock_client()
+    try:
+        response = client.get(
+            NBP_REF_URL,
+            headers={"Accept": "application/xml"},
+        )
+        assert response.status_code == 406
+        ok = client.get(NBP_REF_URL, headers=HTTP_HEADERS)
+        assert ok.status_code == 200
+    finally:
+        client.close()
+
+
 def test_bond_note_job_registered():
     jobs = default_jobs()
     spec = jobs["bond_note"]
@@ -666,7 +783,8 @@ def test_composer_bonds_section_current_and_stale(tmp_path):
         ).fetchone()
         assert row["status"] == "composed"
         data = json.loads(row["payload_json"])
-        assert "Treasury savings bonds — screening note" in data["text"]
+        assert "Offer month: 2026-12." in data["text"]
+        assert data["text"].count("**Bonds**") == 1
         assert "EDO1236" in data["text"]
         assert DISCLAIMER["en"] in data["text"]
         assert "#34" not in data["text"] and "Phase" not in data["text"]

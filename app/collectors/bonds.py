@@ -15,6 +15,7 @@ import json
 import re
 import sqlite3
 import xml.etree.ElementTree as ET
+from collections import Counter
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from html import unescape
@@ -35,6 +36,8 @@ from app.scheduler.runner import JobOutcome
 WARSAW = ZoneInfo("Europe/Warsaw")
 SOURCE = "bonds"
 USER_AGENT = "MarketMind/0.1 (+https://marketmind.tomaszbyczek.pl)"
+# NBP static host rejects Accept: application/xml with HTTP 406; */* works across sources.
+HTTP_HEADERS = {"User-Agent": USER_AGENT, "Accept": "*/*"}
 OFFICIAL_BASE = "https://www.obligacjeskarbowe.pl/oferta/"
 OFFICIAL_SLUGS = {
     "EDO": "obligacje-10-letnie-edo",
@@ -195,6 +198,23 @@ def parse_community_cache(text: str) -> dict[str, dict[str, Any]]:
     return parsed
 
 
+def _parse_official_fee(text: str) -> str | None:
+    section_match = re.search(
+        r"Wcześniejsze zakończenie oszczędzania(.{0,1800})", text, re.I
+    )
+    section = section_match.group(1) if section_match else text
+    if re.search(r"bez żadnych opłat", section, re.I):
+        return "0"
+    matches = re.findall(
+        r"opłata wynosi\s+([0-9]+(?:[.,][0-9]+)?)\s*zł\s+od każdej obligacji",
+        section,
+        re.I,
+    )
+    if not matches:
+        return None
+    return _num_str(_dec(matches[-1]))
+
+
 def parse_official_offer(
     html: str, type_code: str, *, now: date | None = None
 ) -> dict[str, Any]:
@@ -246,6 +266,7 @@ def parse_official_offer(
         "category": category,
         "first_rate": _num_str(first_rate),
         "margin": _num_str(margin),
+        "early_redemption_fee": _parse_official_fee(text),
         "sale_window": (
             {"start": sale_start.isoformat(), "end": sale_end.isoformat()}
             if sale_start is not None and sale_end is not None
@@ -385,7 +406,10 @@ def build_bond_inputs(
                 margin = None
             elif margin is None and comm is not None:
                 margin = _num_str(comm.get("marza"))
-            fee = _num_str(comm.get("oplata")) if comm is not None else None
+            official_fee = off.get("early_redemption_fee")
+            fee = official_fee
+            if fee is None and comm is not None:
+                fee = _num_str(comm.get("oplata"))
             conflicts: list[str] = []
             if comm is not None:
                 comm_r1 = _dec(comm.get("r1"))
@@ -405,6 +429,14 @@ def build_bond_inputs(
                 comm_month = str(comm.get("sprzedaz") or "")
                 if sale and comm_month and sale["start"][:7] != comm_month:
                     conflicts.append("sale_month")
+                comm_fee = _dec(comm.get("oplata"))
+                official_fee_num = _dec(official_fee)
+                if (
+                    comm_fee is not None
+                    and official_fee_num is not None
+                    and comm_fee != official_fee_num
+                ):
+                    conflicts.append("early_redemption_fee")
             types[type_code] = {
                 "code": code,
                 "category": category,
@@ -443,7 +475,12 @@ def build_bond_inputs(
         if entry.get("sale_window")
     ]
     if months:
-        offer_month = max(sorted(set(months)), key=months.count)
+        counts = Counter(months)
+        max_count = max(counts.values())
+        if counts.get(current_month, 0) == max_count:
+            offer_month = current_month
+        else:
+            offer_month = max(m for m, c in counts.items() if c == max_count)
     else:
         offer_month = current_month
     return {
@@ -467,7 +504,7 @@ def run_bond_note(
     own_client = client is None
     http = client or httpx.Client(
         timeout=30.0,
-        headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xml,text/csv,application/json"},
+        headers=HTTP_HEADERS,
         follow_redirects=True,
     )
     try:

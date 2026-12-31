@@ -372,9 +372,16 @@ def compose_briefing(
     ):
         rendered_bonds = (bond_note.get("rendered") or {}).get(resolved_language)
         if rendered_bonds:
-            bonds_sections.append(
-                {"title": labels["bonds"], "body": str(rendered_bonds)}
+            body_lines = str(rendered_bonds).splitlines()
+            if body_lines and body_lines[0].startswith("**") and body_lines[0].endswith("**"):
+                body_lines = body_lines[1:]
+            offer_line = (
+                f"Offer month: {current_offer_month}."
+                if resolved_language == "en"
+                else f"Miesiąc oferty: {current_offer_month}."
             )
+            body = "\n".join([offer_line, *body_lines]).strip()
+            bonds_sections.append({"title": labels["bonds"], "body": body})
     purchased_sections: list[dict[str, str]] = []
     if has_portfolio:
         purchased_sections.append(
