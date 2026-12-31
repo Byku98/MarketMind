@@ -58,7 +58,7 @@ app/
 │   ├── rss.py         # portal/source feeds → articles (feedparser; 2.2)
 │   │                  # + readability content cache in articles summary/content
 │   ├── myfund.py      # REST v1 client → own wallets/holdings snapshots (2.3)
-│   └── nbp.py         # daily FX table → fx_rates
+│   └── nbp.py         # NBP table A FX reference rates → fx_rates (2.4)
 ├── scheduler/         # APScheduler wiring, job registry, run log (2.5–2.6)
 ├── discord/           # Phase 6: interactions endpoint, commands, provisioning
 │   ├── interactions.py# signature verification, 3s ack, deferred follow-up
@@ -83,9 +83,11 @@ is the single gateway to any model client; nothing else imports an LLM SDK.
 
 ## 3. Data flow (daily cycle)
 
-1. **Collect** (post-close ~17:30 CET, staggered): GPW XLS → `prices`;
-   source feeds → `articles`; myfund REST → wallets/`holdings` snapshot; NBP FX
-   → `fx_rates`. Shared global fetch/cache by URL hash; **approved** sources
+1. **Collect** (collector-specific schedules — see §7): GPW XLS after close
+   (~18:15 Europe/Warsaw Mon–Fri) → `prices`; RSS feeds hourly → `articles`;
+   NBP FX ~13:00 Europe/Warsaw → `fx_rates`; myfund REST ~18:30 →
+   wallets/`holdings` snapshot. Shared global fetch/cache by URL hash;
+   **approved** sources
    fetch only while ≥1 subscriber opts in, **default-checked** sources every
    cycle. Each collector isolated; every run appends a `job_runs` row.
 2. **Pre-filter** (rule-based, zero tokens): new articles scored by source
@@ -192,7 +194,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `rss_fetch` | interval 60 min + 300s jitter | default feeds + dynamic Yahoo per-ticker feeds from active mappings; HTML no-feed rejection; URL/title dedupe; content cache (blocked domains -> feed_only); 2 retries |
 | `source_fetch` | interval per source (jittered) | approved on-demand sources (Phase 6.5 #62) share the RSS pipeline |
 | `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | owner wallets via `MYFUND_API_KEY` env (per-subscriber linking is Phase 6.6); GET `getPortfel.php?portfel=<exact name>&format=json`; myfund caches 5 min server-side (client adds none; poll floor not enforced in 2.3); one `as_of` per portfolio sync (Warsaw today), replace snapshot; apiKey never logged; public → #46 |
-| `nbp_fx_daily` | daily ~13:00 CET (table A publish) | |
+| `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A latest (`api.nbp.pl/.../tables/A/?format=json`); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries; 404 date = no publication |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
 | `stale_source_check` | daily | no data N days → flag + briefing note |

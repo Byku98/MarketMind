@@ -10,6 +10,46 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — NBP table A FX collector implemented (#14)
+
+**Done:** Phase 2.4 (#14) implemented on `feat/nbp-fx-collector` → PR #87:
+- `app/collectors/nbp.py` — `parse_nbp_table` preserves raw `mid` decimal
+  tokens via a `parse_float=_RawNumber` marker (no float round-trip; rejects
+  strings/zero/multi-table arrays); validates table A / effectiveDate /
+  codes / positive decimal mids; duplicate codes rejected. `fetch_nbp_table_a` latest (`tables/A/?format=json`) and dated
+  (`tables/A/YYYY-MM-DD/?format=json`, 404 → None no-publication, 400 /
+  non-JSON → NbpError); honest UA, HTTPS, gzip via httpx.
+  `store_nbp_table` upserts 32 rows `(effectiveDate, CODE, PLN, mid, nbp)`
+  idempotently; `collect_nbp_fx` / `collect_nbp_job`.
+- `app/scheduler/jobs.py` — `nbp_fx_daily` cron 13:00 Europe/Warsaw
+  Mon-Fri + 600s jitter, 3 retries. Default jobs now: gpw_xls_daily,
+  rss_fetch, myfund_sync, nbp_fx_daily.
+- Tests: `tests/test_nbp.py` (exact decimals, bad payloads, URLs/404
+  holiday/no UA spoof, HTTP/non-JSON errors, idempotent upsert, no-data
+  partial, job registration); default job sets updated.
+- Docs: roadmap 2.4 checked, architecture module/job rows, TODO index.
+- Verified: ruff clean; pytest 74 passed; live NBP probe effective
+  2026-12-30 (today's table not yet published at 10:28 CET), USD 4.1821 /
+  EUR 4.4368, 32 rows stored.
+
+**Gotchas:** NBP `mid` is a JSON number with variable precision and trailing
+zeros (e.g. PHP 0.0650) — never round-trip through float; use
+`parse_float=str`. `tables/A/` returns the latest published table (not
+necessarily today's); date query 404 = holiday/pre-publish (normal), 400 =
+bad range; publication time unverified before noon (lower bound 10:28 CET)
+→ schedule 13:00 Warsaw. No auth/cookies/UA gate; HTTPS only per NBP notice.
+Store all 32 codes as `base=CODE, quote=PLN`, date=effectiveDate (not fetch
+date); no PLN/PLN row, no derived cross rates.
+
+**Branch state:** `feat/nbp-fx-collector` → PR #87 (squash); production
+still `v0.1.0` (no release tag yet).
+
+**Next:** Batch 1 point 2 — #16 collection orchestration (daily sequence,
+collected-today flags, stale-source detection, previous-weekday GPW catch-up);
+then Phase 3. Pending before next release (#24): server `pip install -r
+requirements.txt` (xlrd, feedparser, readability-lxml, lxml) + add
+`MYFUND_API_KEY` to server `backend/.env` before restart.
+
 ## 2026-12-30 — myfund REST client merged (#13 closed)
 
 **Done:** close-out of the Phase 2.3 (#13) work implemented earlier this
