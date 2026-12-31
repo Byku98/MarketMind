@@ -62,8 +62,8 @@ criteria; this file lists issue numbers and current state. Project board:
 - [ ] #50 — Collectors umbrella (enhancement, P1; backlog) — sub-issues
       #10–#16 (roadmap 2.0–2.6; #13 carries the 💰 investor gate); done
       2026-12-30: #10 design, #79 registry schema+loader, #15 scheduler+run log,
-      #11 GPW archive collector, #12 RSS pipeline, #13 myfund REST client
-- [ ] #14 — NBP collector (enhancement, P2; backlog) — sub of #50
+      #11 GPW archive collector, #12 RSS pipeline, #13 myfund REST client,
+      #14 NBP FX collector
 - [ ] #16 — Collection orchestration (enhancement, P2; backlog) — sub of #50
 
 ## Open — Phase 3
@@ -136,6 +136,8 @@ criteria; this file lists issue numbers and current state. Project board:
 - [x] #13 — Phase 2.3 myfund REST client (Done 2026-12-30;
       `app/collectors/myfund.py`, own-wallet holdings snapshots; public
       portfolios remain gated on #46/#64)
+- [x] #14 — Phase 2.4 NBP FX collector (Done 2026-12-31;
+      `app/collectors/nbp.py`, `fx_rates` table A, exact mid strings)
 - [x] #10 — Phase 2.0 Symbol registry design (Done 2026-12-30)
 - [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
       2026-12-30, `/health` green

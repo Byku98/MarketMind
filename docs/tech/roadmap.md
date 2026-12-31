@@ -142,8 +142,15 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       today `as_of` per portfolio sync, replace snapshot = idempotent),
       `myfund_sync` cron 18:30 Europe/Warsaw + 300s jitter, 3 retries.
       Live probe: 6 wallets / 13 holdings / 0 errors.
-- [ ] **2.4 NBP collector** — daily FX table (A), reference rates; into
+- [x] **2.4 NBP collector** — daily FX table (A), reference rates; into
       `fx_rates` (USD/PLN and EUR/PLN matter for US holdings P/L).
+      Implemented 2026-12-31 (#14): `https://api.nbp.pl/api/exchangerates/
+      tables/A/?format=json`; raw `mid` tokens preserved via
+      `json.loads(parse_float=str)`; 32 rows `(effectiveDate, CODE, PLN,
+      mid, nbp)` upserted idempotently; date endpoint 404 = no publication
+      (partial/no_data, not failure); `nbp_fx_daily` cron 13:00 Europe/
+      Warsaw Mon–Fri + 600s jitter, 3 retries. Live probe: effective
+      2026-12-30, USD 4.1821 / EUR 4.4368, 32 rows.
 - [x] **2.5 Scheduler + run log** — APScheduler in-process; job registry with
       per-source jitter; retry + exponential backoff; failure isolation
       (one collector's exception never kills the run); `job_runs` row per
