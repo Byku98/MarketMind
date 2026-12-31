@@ -78,9 +78,10 @@ app/
 │   └── analysis.py    # company analysis, suggestions (investor-reviewed)
 ├── briefing/          # daily briefing assembly + routing (3.x)
 │   └── composer.py    # per-channel briefing payloads + empty-day reasons (3.8)
-├── portfolio/         # owner portfolio money logic (Phase 3.5)
+├── portfolio/         # owner portfolio money logic (Phase 3.5–3.6)
 │   ├── pl.py          # investor-approved snapshot unrealized P/L engine (3.5)
-│   └── format.py      # PL/EN P/L wording for #purchased/#daily
+│   ├── format.py      # PL/EN P/L wording for #purchased/#daily
+│   └── suggestions.py # deterministic review-candidate screening engine (3.6)
 ├── web/               # sanitized public API (Phase 4)
 └── (admin/ removed)   # Phase 1 admin auth/UI retired by ADR 0008
 frontend/              # Vite + React static export - public showcase only
@@ -163,6 +164,9 @@ synthesis_outputs(id PK, kind market|company, subject, prompt_version,
           -- UNIQUE(kind, subject, prompt_version, input_hash)
 content_summaries(url_hash PK/FK, content_hash, summary, model,
           prompt_version, created_at, updated_at) -- URL-hash summary cache
+suggestions(id PK, subscriber_id, rule_id, subject_key, kind, payload_json,
+          first_seen_at, last_emitted_at, status active|resolved)
+          -- deterministic screening notes + anti-spam state (3.6)
 job_runs(id PK, job, started_at, finished_at, status, counts_json, error)
 secrets(name PK, subscriber_id NULL, ciphertext, hint, updated_at)
                -- per-subscriber myfund credentials only (ADR 0008)

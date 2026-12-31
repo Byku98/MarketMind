@@ -10,6 +10,81 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Deterministic suggestion engine implemented (#33 investor gate)
+
+**Done:** Phase 3.6 (#33) on `feat/suggestion-engine` → PR #98:
+- Investor review ran before wiring: verdict **PASS on scope / CHANGES
+  REQUIRED on guardrails → all implemented**: deterministic
+  review-candidate-only engine, no LLM; wallet names never infer
+  tiers/wrappers; contribution room never computed (static caps only with
+  verify caveat); percentage P/L alone never a trigger.
+- `app/portfolio/suggestions.py`:
+  - `generate_suggestions(report, watchlist, syntheses, now)` pure
+    deterministic engine + `load_watchlist_data` SQLite loader +
+    `evaluate_and_persist_suggestions`; stable IDs sha256(rule|subject|day)
+    truncated 16; bilingual title/rationale/downside; `not_suggested`
+    explicit reasons; evaluation counts reconcile `evaluated == candidates
+    + none`; priority/dedup/caps (5 total, 3 watchlist, suppressed count);
+    `validate_item` rejects empty-downside items.
+  - Gating: unassigned tier → `PLACEMENT_PRECONDITION_UNASSIGNED_TIER` +
+    not_suggested unassigned_tier; snapshot_stale wallet suppressed;
+    stale/prior price → price_stale; missing/stale FX; cost/currency/source
+    conflicts → data_blocker; zero/negative units; bonds valuation change;
+    foreign FX caveat; coverage <80% suppresses concentration/currency as
+    insufficient_coverage.
+  - Warnings: concentration ≥35% aggregated across wallets, non-PLN
+    currency ≥50%, tier-instrument mismatch, bond-savings liquidity note,
+    coverage incomplete; watchlist candidates need fresh price/FX + ≤3-day
+    synthesis with key_points/risks (max 3, excluded if concentrated).
+  - `evaluate_placement`: conditional wrapper notes; wrapper omitted →
+    regular taxable default; IKE/IKZE only with long tier + ≥60m horizon;
+    static 2026 caps 28,260/11,304/16,956 PLN; used room not tracked; OKI
+    never proposed + launches 2027-01-01 note; bond tenor caveat.
+  - `persist_suggestions`: migration 0008 `suggestions` table; active/
+    resolved anti-spam; content change or 7-day cooldown re-emit; one
+    resolved note; same-day idempotent today_active for composer.
+  - `format_suggestions_section`: required disclaimer footer, counts,
+    suppressed count, as-of dates.
+- Composer wiring: `#purchased` gets holding blockers/placement/tier/
+  concentration notes; `#daily` gets watchlist + currency warnings; P/L
+  sections preserved; empty-day behavior preserved.
+- Tests: `tests/test_suggestions.py` 23 cases covering all investor
+  mandatory edges + review fixes (day-2 active visibility, date-normalized
+  material + cooldown branch, resolved_today same-day/rendering, currency
+  rule, low-coverage watchlist exclusion, IKE gating, 36m wording, PL
+  format, multi-tenant PK, row pruning, cap-suppressed reconciliation).
+  Migration 0008 tests; full suite **179 passed**; ruff clean. Live myfund
+  smoke: 16 holdings all unassigned/no FX → only precondition + coverage
+  warning, 0 candidates, explicit reasons.
+- Reviewer verdict FAIL; all findings addressed: material signature
+  normalizes date-only fields and `today_active` carries all current active
+  items (no daily spam / no silent 7-day gap; cooldown reachable); footer
+  shows section shown count + overall counts (no double count / duplicate
+  heading); placement notes wired into composer from assigned holdings;
+  IKE/IKZE gating only long tier >=60m; watchlist concentration exclusion
+  computed independently of coverage suppression; cap-suppressed eval rows
+  become `suppressed_cap`; resolved rows pruned per subject + `resolved_today`
+  survives same-day reruns; composite PK `(subscriber_id, id)`; user-facing
+  coverage/suppressed wording translated with no raw rule/issue codes;
+  single OKI note; Polish placement labels + 13–59m horizon wording;
+  removed dead labels/append; optional precomputed report passed to
+  evaluation; tests strengthened.
+- Docs: roadmap 3.6 implemented + deferred; architecture module/DB sketch;
+  TODO index; live issue comment with investor verdict.
+
+**Gotchas:** tiers remain NULL until owner assigns → suggestions show only
+placement precondition + data/coverage notes (no tier warnings); FX rows
+needed for foreign holdings coverage. Composer generates/persists
+suggestions on compose; first daily run emits, same-day reruns show same
+items, later days rely on change/cooldown. Deferred: sizing/cash/limits
+tracking/OKI live/risk profile/realized tax/bond ladder/volatility filters
+all tied to #63/6.6/later.
+
+**Branch state:** `feat/suggestion-engine` → PR #98 (squash); production `v0.2.0`.
+
+**Next:** Merge PR #98/#33 after review fixes commit; then #34 low
+priority; Phase 3 release still blocked on server LLM/Discord env + user OK.
+
 ## 2026-12-31 — Snapshot unrealized P/L engine implemented (#32 investor gate)
 
 **Done:** Phase 3.5 (#32) on `feat/pl-engine` → PR #97:
