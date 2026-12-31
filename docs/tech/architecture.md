@@ -72,6 +72,7 @@ app/
 │   ├── budget.py      # the ONLY gateway to LLM clients (triage/synthesis) + cost log
 │   ├── triage.py      # cheap-model batched triage of kept articles (3.2)
 │   ├── synthesis.py   # strong model market/company synthesis + TTL cache (3.3)
+│   ├── content_cache.py # URL-hash summary cache + hit-rate stats (3.4)
 │   ├── pipeline.py    # triage → synthesis stages
 │   ├── profiles.py    # per-subscriber agent profiles (shared pipeline)
 │   └── analysis.py    # company analysis, suggestions (investor-reviewed)
@@ -103,7 +104,8 @@ is the single gateway to any model client; nothing else imports an LLM SDK.
    negative penalties. Relevance includes country/global macro news as
    market-mood input.
 3. **Triage** (cheap model, batched): classify/score the pre-filtered set;
-   summaries batched N-per-call; results cached.
+   summaries batched N-per-call with URL-hash summary cache (unchanged
+   content = zero re-summarization); results cached.
 4. **Route per subscriber** (zero tokens): map triaged items to each
    subscriber's tracked symbols, holdings, and fixed channels.
 5. **Synthesize** (strong model, pre-filtered + triaged input only):
@@ -151,6 +153,8 @@ llm_calls(id PK, task, model, tokens_in, tokens_out, cost_est,
 synthesis_outputs(id PK, kind market|company, subject, prompt_version,
           input_hash, model, output_json, created_at, expires_at)
           -- UNIQUE(kind, subject, prompt_version, input_hash)
+content_summaries(url_hash PK/FK, content_hash, summary, model,
+          prompt_version, created_at, updated_at) -- URL-hash summary cache
 job_runs(id PK, job, started_at, finished_at, status, counts_json, error)
 secrets(name PK, subscriber_id NULL, ciphertext, hint, updated_at)
                -- per-subscriber myfund credentials only (ADR 0008)
@@ -179,7 +183,7 @@ global config.
 | `DISCORD_PUBLIC_KEY` | env | interactions signature verification |
 | `DISCORD_OWNER_ROLE_ID` / `DISCORD_GUILD_ID` | env | owner role / server binding |
 | `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY` | env | OpenRouter first (Q12) |
-| `LLM_MODEL_TRIAGE`, `LLM_MODEL_SYNTH`, `LLM_MODEL_CONFIG` | env | per-task models (Q13) |
+| `LLM_MODEL_TRIAGE`, `LLM_MODEL_SUMMARY`, `LLM_MODEL_SYNTH`, `LLM_MODEL_CONFIG` | env | per-task models (Q13; summary falls back to triage model if unset) |
 | `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` | env (optional) | USD price fallback for `llm_calls.cost_est` when provider usage has no cost |
 | `APP_*` | env | the rest; secrets never have defaults |
 
@@ -211,6 +215,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
+| `content_cache` | interval 60 min + 240s jitter | URL-hash summary cache for kept articles; unchanged content = cache hit (zero calls); changed content re-summarized via budget gateway (task summary, cheap model); cumulative hit-rate in `settings.content_cache_stats` for `/status` |
 | `synthesis` | interval 60 min + 300s jitter | strong model (`LLM_MODEL_SYNTH` via budget gateway only) over triaged articles + live prices/FX; market summary + watchlist company analyses; `synthesis_outputs` content-hash/TTL cache; strict JSON validation |
 | `triage` | interval 60 min + 180s jitter | cheap model (`LLM_MODEL_TRIAGE`) via budget gateway only; kept/fresh/untriaged articles batched 10 per call; stores ratings in `triage_json`; marks `triaged_at`; `llm_calls` row per call with cost |
 | `prefilter` | interval 60 min + 120s jitter | zero-token rules engine; pending articles (missing/old-version verdict) get one verdict row oldest-first with batch limit (`prefilter_verdicts`); config from `settings.prefilter_config` (merged/validated); kept-only `articles_for_triage()` filters version + freshness + `triaged_at` cursor |

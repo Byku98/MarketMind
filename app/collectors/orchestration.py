@@ -118,7 +118,7 @@ def default_collection_jobs() -> tuple[tuple[str, Callable[[sqlite3.Connection],
     return tuple(
         (name, spec.func)
         for name, spec in default_jobs().items()
-        if name not in {"stale_source_check", "prefilter", "triage", "synthesis"}
+        if name not in {"stale_source_check", "prefilter", "triage", "synthesis", "content_cache"}
     )
 
 
