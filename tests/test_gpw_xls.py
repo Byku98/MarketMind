@@ -380,6 +380,7 @@ def test_default_jobs_schedules_gpw_daily_cron():
         "synthesis",
         "content_cache",
         "briefing_daily",
+        "briefing_delivery",
     }
     spec = jobs["gpw_xls_daily"]
     assert spec.func is gpw_xls.collect_gpw_daily_job

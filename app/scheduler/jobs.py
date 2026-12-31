@@ -12,6 +12,7 @@ from app.collectors.myfund import collect_myfund_job
 from app.collectors.nbp import collect_nbp_job
 from app.collectors.orchestration import stale_source_check_job
 from app.collectors.rss import collect_rss_job
+from app.discord.delivery import deliver_briefings_job
 from app.scheduler.registry import JobSpec
 
 
@@ -105,6 +106,15 @@ def default_jobs() -> dict[str, JobSpec]:
             trigger="cron",
             trigger_kwargs={"hour": 19, "minute": 0},
             jitter_seconds=300,
+            max_retries=2,
+            base_backoff_seconds=60.0,
+        ),
+        "briefing_delivery": JobSpec(
+            name="briefing_delivery",
+            func=deliver_briefings_job,
+            trigger="cron",
+            trigger_kwargs={"hour": 19, "minute": 10},
+            jitter_seconds=120,
             max_retries=2,
             base_backoff_seconds=60.0,
         ),

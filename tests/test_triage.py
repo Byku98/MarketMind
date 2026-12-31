@@ -545,6 +545,7 @@ def test_only_budget_and_collectors_import_http_or_llm_clients():
     app_root = Path("app")
     allowed = {
         (app_root / "ai" / "budget.py").as_posix(),
+        (app_root / "discord" / "delivery.py").as_posix(),
     }
     forbidden = ("openai", "anthropic", "httpx", "requests")
     for path in app_root.rglob("*.py"):
@@ -560,7 +561,7 @@ def test_only_budget_and_collectors_import_http_or_llm_clients():
                 imported.append(node.module)
         for name in imported:
             assert not any(part in name.lower() for part in forbidden), f"{posix}: {name}"
-    # budget.py is the gateway and is the only AI module allowed to import httpx
+    # budget.py is the LLM gateway and the only AI module allowed to import httpx
     budget_tree = ast.parse(Path(budget.__file__).read_text(encoding="utf-8"))
     budget_imports = [
         (node.names[0].name if isinstance(node, ast.Import) else node.module)
