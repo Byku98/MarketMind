@@ -10,6 +10,43 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Discord briefing delivery implemented (#36 code; live smoke pending)
+
+**Done:** Phase 3.9 (#36 code) implemented on `feat/discord-delivery` →
+PR #96 (issue stays OPEN until real Discord smoke):
+- Migration `0007_briefing_delivery.sql` — briefings delivery_attempts,
+  delivered_at, delivery_error.
+- `app/discord/delivery.py` — bot REST client (`DISCORD_BOT_TOKEN`,
+  `DISCORD_CHANNEL_ROUTES` JSON map → `/api/v10/channels/{id}/messages`);
+  owner/legacy single-channel webhook fallback
+  (`DISCORD_DAILY_BRIEFING_WEBHOOK`); 1900-char chunking; 429 retry_after +
+  5xx/network exponential backoff retries; same-channel failure alert
+  (webhook fallback); statuses composed/empty → sent/failed; attempts/
+  delivered_at/error persisted; secrets never in errors/rows; no config
+  raises only when pending rows exist.
+- Settings/.env.example add DISCORD_BOT_TOKEN/PUBLIC_KEY/OWNER_ROLE_ID/
+  GUILD_ID/CHANNEL_ROUTES; scheduler `briefing_delivery` cron 19:10
+  Europe/Warsaw + 120s jitter, 2 retries (default jobs 11; collection cycle
+  excludes it).
+- Tests: `tests/test_discord_delivery.py` (webhook chunks/state/rerun no-op,
+  bot routing + 429 retry, failed bot delivery alert same channel + failed
+  state, no pending/no config, invalid routes, job registration); migration
+  tests 0007; 132 passed; ruff clean.
+- Docs: roadmap 3.9 code note + exit still open; architecture module/DB/
+  config/scheduler rows; TODO pending Discord env note; #24/#36 comments.
+
+**Gotchas:** Local `.env` has only owner webhook; server `.env` needs
+Discord webhook or bot token+routes before real live smoke; per-subscriber
+routing/cost tagging belongs Phase 6.3/#63; composer statuses composed/
+empty are consumed by delivery.
+
+**Branch state:** `feat/discord-delivery` → PR #96 (squash); production
+`v0.2.0`.
+
+**Next:** Reviewer gate on #36; then live Discord smoke once server Discord
+env configured + Phase 3 release; Batch 2 remaining investor-gated #32/#33;
+Phase 5 ops; Phase 6 Discord multi-tenant.
+
 ## 2026-12-31 — Briefing composer implemented (#35)
 
 **Done:** Phase 3.8 (#35) implemented on `feat/briefing-composer` → PR #95:
