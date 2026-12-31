@@ -10,6 +10,44 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Collection orchestration implemented (#16; Phase 2 complete)
+
+**Done:** Phase 2.6 (#16) implemented on `feat/collection-orchestration` →
+PR #88 (Phase 2 sub-issues #10–#16 all done):
+- `app/collectors/orchestration.py` — `collection_status` computes
+  per-source last_date / age_days / collected_today / stale for `gpw_xls`,
+  `nbp`, `rss`, `myfund` (default stale thresholds 4/5/2/3 days,
+  overridable); `stale_source_check_job` returns partial when any source
+  stale; `run_collection_cycle` runs all collectors with isolated
+  `job_runs` rows + failure isolation.
+- `app/collectors/gpw_xls.py` — `collect_gpw_daily_job` now catches up the
+  last 5 weekdays missing from `prices` (per-date savepoints, holiday
+  no_data harmless, all-failed raises).
+- `app/scheduler/jobs.py` — `stale_source_check` cron 21:00 Europe/Warsaw
+  + 300s jitter, 2 retries (default jobs now 5: gpw_xls_daily, rss_fetch,
+  myfund_sync, nbp_fx_daily, stale_source_check).
+- Tests: `tests/test_orchestration.py` (status thresholds/overrides/
+  missing sources, stale job, cycle failure isolation, GPW catch-up/skips/
+  isolation/all-fail, job registration); default job sets updated.
+- Docs: roadmap 2.6 checked, architecture module/job rows, TODO index.
+- Verified: ruff clean; pytest 81 passed.
+
+**Gotchas:** stale thresholds are calendar-day based (holiday calendar
+awareness deferred); NBP delayed-publication catch-up noted on #16 (1330
+run re-fetches latest; if today's table absent, later second pass/stale
+flag needed); GPW catch-up scans last 5 weekdays and skips any date with
+existing `gpw_xls` prices.
+
+**Branch state:** `feat/collection-orchestration` → PR #88 (squash);
+production still `v0.1.0` (no release tag yet).
+
+**Next:** Phase 2 complete → Batch 2 Phase 3 AI (#28 pre-filter → #29
+triage → #30 synthesis → #31 content cache → #35 briefing → #36 Discord
+delivery; investor-gated #32 P/L / #33 suggestions). Pending before next
+release (#24): DirectAdmin venv `pip install -r requirements.txt`
+(xlrd, feedparser, readability-lxml, lxml) + add `MYFUND_API_KEY` to
+server `backend/.env` before restart.
+
 ## 2026-12-31 — NBP table A FX collector implemented (#14)
 
 **Done:** Phase 2.4 (#14) implemented on `feat/nbp-fx-collector` → PR #87:
