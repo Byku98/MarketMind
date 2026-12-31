@@ -397,6 +397,7 @@ def test_myfund_sync_job_registered():
         "nbp_fx_daily",
         "stale_source_check",
         "prefilter",
+        "triage",
     }
     spec = jobs["myfund_sync"]
     assert spec.func is myfund.collect_myfund_job

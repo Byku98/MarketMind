@@ -36,6 +36,11 @@ criteria; this file lists issue numbers and current state. Project board:
   release; future dependency changes follow the same rule.
 - **Resolved 2026-12-31:** owner `MYFUND_API_KEY` added to server
   `backend/.env` before the v0.2.0 release; `myfund_sync` has its key.
+- **Pending for prod Phase 3 triage:** add `LLM_BASE_URL`, `LLM_API_KEY`,
+  `LLM_MODEL_TRIAGE` (and optional `LLM_PRICE_INPUT_PER_MTOK` /
+  `LLM_PRICE_OUTPUT_PER_MTOK`) to server `backend/.env` before triage runs;
+  otherwise `triage` job fails fast with `LlmNotConfiguredError` (prefilter
+  still runs) — tracked in #24.
 - Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
   prefix is reserved for priority labels (`P1`/`P2`/`P3`).
 - No admin panel/admin login (ADR 0008): operator tokens, LLMs, models, MCPs,
@@ -139,6 +144,8 @@ criteria; this file lists issue numbers and current state. Project board:
       `app/collectors/orchestration.py`, stale_source_check, GPW catch-up)
 - [x] #28 — Phase 3.1 Pre-filter rules engine (Done 2026-12-31;
       `app/ai/prefilter.py`, migration 0004 verdict audit, prefilter job)
+- [x] #29 — Phase 3.2 Triage tier (Done 2026-12-31;
+      `app/ai/budget.py` gateway + `app/ai/triage.py`, llm_calls cost log)
 - [x] #10 — Phase 2.0 Symbol registry design (Done 2026-12-30)
 - [x] #41 — Phase 5.1 Passenger packaging (chore, P1) — live `v0.1.0` deployed
       2026-12-30, `/health` green

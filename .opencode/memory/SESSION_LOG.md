@@ -10,6 +10,57 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Triage tier implemented (#29)
+
+**Done:** Phase 3.2 (#29) implemented on `feat/triage-tier` → PR #92:
+- `app/ai/budget.py` — single LLM gateway (OpenAI-compatible
+  `/chat/completions` via httpx; no other module talks to a provider):
+  logs every call/attempt to `llm_calls` (task/model/tokens/cost_est) and
+  commits the cost row immediately; cost_est from provider `usage.cost` or
+  configured per-MTok prices; key never in errors; invalid/missing config
+  raises `LlmNotConfiguredError`.
+- `app/ai/triage.py` — consumes ONLY `prefilter.articles_for_triage()`
+  (kept/fresh/untriaged); batches 10 articles/call with `LLM_MODEL_TRIAGE`;
+  strict JSON validation (relevance 0-1, sentiment -1..1, actionability
+  0-1, exact url_hash set), stores `articles.triage_json` with
+  `triage-v1` prompt version, marks `triaged_at`, commits per batch;
+  invalid output raises `TriageResponseError` for runner retry while cost is
+  already logged.
+- Settings: optional `LLM_PRICE_INPUT_PER_MTOK`/`LLM_PRICE_OUTPUT_PER_MTOK`
+  (cost fallback), `.env.example` updated.
+- `app/scheduler/jobs.py` — `triage` interval 60 min + 180s jitter, 2
+  retries; default jobs now 7; collection cycle excludes prefilter/triage/
+  stale.
+- Tests: `tests/test_triage.py` (gateway request/cost/usage-cost override/
+  error logging+redaction/transaction contract/missing price cost None,
+  batched ratings + `llm_calls` rows + kept-only gate + cursor, strict
+  response validation + code fences, multi-batch failure keeps paid batch,
+  missing config with pending articles, title/content caps, no direct LLM
+  imports across app except budget/collectors, job registration);
+  `tests/test_prefilter.py` digit-variant dedupe coverage; **107 passed**;
+  ruff clean.
+- Review PASS-WITH-NOTES fixes: triage `max_tokens=2500`, reason cap 120,
+  title cap 300; budget parses usage/cost before content validation and logs
+  billed tokens on malformed 200s; ledger requires no open transaction
+  (guard) and commits cost immediately; `httpx.InvalidURL` wrapped; AST
+  guard walks all app modules except budget/collectors; architecture config
+  table adds LLM_PRICE_* and notes global `llm_calls` until Phase 6.1.
+- Docs: roadmap 3.2 checked, architecture budget/triage module + scheduler
+  rows, TODO index, #24 pending LLM env note.
+
+**Gotchas:** provider keys/LLM config still in server `.env` only
+(`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_TRIAGE` pending on prod).
+`run_triage` requires config only when there are kept articles; empty
+queue is a no-op. Cost ledger commits per call so failed later batches do
+not erase spend; triage commits per batch so paid results stay triaged.
+
+**Branch state:** `feat/triage-tier` → PR #92 (squash); production
+`v0.2.0` (Phase 3 not deployed yet).
+
+**Next:** Batch 2 continues — #30 synthesis tier, #31 content cache (note
+triage prompt/article content cache), #35 briefing composer, #36 Discord
+delivery; investor-gated #32/#33.
+
 ## 2026-12-31 — Pre-filter rules engine implemented (#28; Phase 3 started)
 
 **Done:** Phase 3.1 (#28) implemented on `feat/prefilter-rules` → PR #91:

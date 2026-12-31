@@ -200,9 +200,22 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       oldest-first with batch limit (no backlog starvation);
       `articles_for_triage()` is the only kept/fresh/untriaged read model;
       zero LLM imports/calls; `prefilter` job interval 60 min + 120s jitter.
-- [ ] **3.2 Triage tier** — cheap model (per-task model from settings) rates
+- [x] **3.2 Triage tier** — cheap model (per-task model from settings) rates
       filtered articles: relevance/sentiment/actionability; batched N per
       call; per-call cost logged (`job_runs` or `llm_calls` table).
+      Implemented 2026-12-31 (#29): `app/ai/budget.py` is the ONLY LLM
+      gateway (OpenAI-compatible `/chat/completions` via httpx; logs every
+      call to `llm_calls` with tokens/cost, commits cost row immediately,
+      redacts key from errors); `app/ai/triage.py` consumes only
+      `prefilter.articles_for_triage()` kept/fresh/untriaged articles,
+      batches `LLM_MODEL_TRIAGE` (batch 10, content cap 1500 chars), strict
+      JSON validation (relevance 0-1, sentiment -1..1, actionability 0-1,
+      exact url_hash set), stores `articles.triage_json` with
+      `triage-v1` prompt version, marks `triaged_at`, commits per batch;
+      invalid output raises for runner retry while cost stays logged.
+      Config adds optional `LLM_PRICE_INPUT_PER_MTOK`/
+      `LLM_PRICE_OUTPUT_PER_MTOK` fallback cost estimate. Scheduled `triage`
+      interval 60 min + 180s jitter (default jobs 7).
 - [ ] **3.3 Synthesis tier** — strong model for company analysis (tracked-
       symbol/holdings-driven) and market summary; prompt templates versioned
       in repo; outputs cached by content hash with TTL.
