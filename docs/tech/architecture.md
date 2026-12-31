@@ -78,6 +78,9 @@ app/
 │   └── analysis.py    # company analysis, suggestions (investor-reviewed)
 ├── briefing/          # daily briefing assembly + routing (3.x)
 │   └── composer.py    # per-channel briefing payloads + empty-day reasons (3.8)
+├── portfolio/         # owner portfolio money logic (Phase 3.5)
+│   ├── pl.py          # investor-approved snapshot unrealized P/L engine (3.5)
+│   └── format.py      # PL/EN P/L wording for #purchased/#daily
 ├── web/               # sanitized public API (Phase 4)
 └── (admin/ removed)   # Phase 1 admin auth/UI retired by ADR 0008
 frontend/              # Vite + React static export - public showcase only
