@@ -284,7 +284,7 @@ def _raw_tokens(text: str) -> list[str]:
     return re.findall(r"[A-Za-z0-9]+", text or "")
 
 
-def _symbol_matches(
+def symbol_matches(
     title: str,
     content: str,
     symbols: set[str],
@@ -338,7 +338,7 @@ def _score_article(
         if f" {key_norm} " in text_norm:
             matched_negative.append(keyword)
             negative_score += float(weight)
-    matched_symbols = _symbol_matches(
+    matched_symbols = symbol_matches(
         title, content, symbols, config.symbol_min_length
     )
     symbol_score = config.symbol_bonus if matched_symbols else 0.0

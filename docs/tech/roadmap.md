@@ -216,9 +216,23 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       Config adds optional `LLM_PRICE_INPUT_PER_MTOK`/
       `LLM_PRICE_OUTPUT_PER_MTOK` fallback cost estimate. Scheduled `triage`
       interval 60 min + 180s jitter (default jobs 7).
-- [ ] **3.3 Synthesis tier** — strong model for company analysis (tracked-
+- [x] **3.3 Synthesis tier** — strong model for company analysis (tracked-
       symbol/holdings-driven) and market summary; prompt templates versioned
       in repo; outputs cached by content hash with TTL.
+      Implemented 2026-12-31 (#30): `app/ai/synthesis.py` + migration
+      `0005_synthesis_outputs.sql` (`kind` market/company, `subject`,
+      `prompt_version` synthesis-v1, `input_hash`, `model`, `output_json`
+      `{text,key_points,risks}`, `created_at`, `expires_at`; unique cache
+      key + TTL 6h default). Strong model (`LLM_MODEL_SYNTH` via budget
+      gateway, task=synthesis) sees ONLY triaged articles (`triage_json IS
+      NOT NULL`, top 20 by relevance) + live Phase 2 data (latest GPW
+      indices closes, NBP USD/EUR rates, company price history); strict JSON
+      output validation; watchlist resolution explicit → settings
+      `synthesis_watchlist` → holdings stock tickers fallback (max 10);
+      skipped when no data/work; cache hit avoids calls; invalid output
+      raises without caching while cost stays logged; `get_latest_synthesis`
+      helper for briefing composer; `synthesis` job interval 60 min + 300s
+      jitter.
 - [ ] **3.4 Content cache** — URL-hash keyed summary cache (skips re-summing
       unchanged content); hit-rate visible via owner `/status`.
 - [ ] **3.5 💰 P/L engine** — cost basis from myfund holdings (multiple

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.ai.prefilter import collect_prefilter_job
+from app.ai.synthesis import collect_synthesis_job
 from app.ai.triage import collect_triage_job
 from app.collectors.gpw_xls import collect_gpw_daily_job
 from app.collectors.myfund import collect_myfund_job
@@ -75,6 +76,15 @@ def default_jobs() -> dict[str, JobSpec]:
             trigger="interval",
             trigger_kwargs={"minutes": 60},
             jitter_seconds=180,
+            max_retries=2,
+            base_backoff_seconds=60.0,
+        ),
+        "synthesis": JobSpec(
+            name="synthesis",
+            func=collect_synthesis_job,
+            trigger="interval",
+            trigger_kwargs={"minutes": 60},
+            jitter_seconds=300,
             max_retries=2,
             base_backoff_seconds=60.0,
         ),
