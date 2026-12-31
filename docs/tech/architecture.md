@@ -150,7 +150,8 @@ prices(id PK, ticker, exchange, date, close, currency,
        source)                                          -- GPW + embedded
 fx_rates(id PK, date, base, quote, rate, source)        -- USD/PLN, EUR/PLN
 briefings(id PK, date, subscriber_id, channel, payload_json, status,
-          reason_if_empty) -- current migration owner-scoped UNIQUE(date,channel);
+          reason_if_empty, delivery_attempts, delivered_at, delivery_error)
+          -- current migration owner-scoped UNIQUE(date,channel);
           -- status composed|empty|sent|failed; subscriber scoping in Phase 6.3
 llm_calls(id PK, task, model, tokens_in, tokens_out, cost_est,
           created_at)  -- subscriber_id tagging added in Phase 6.1
@@ -186,6 +187,8 @@ global config.
 | `DISCORD_BOT_TOKEN` | env | bot REST delivery/provisioning (Phase 6) |
 | `DISCORD_PUBLIC_KEY` | env | interactions signature verification |
 | `DISCORD_OWNER_ROLE_ID` / `DISCORD_GUILD_ID` | env | owner role / server binding |
+| `DISCORD_DAILY_BRIEFING_WEBHOOK` | env (owner/legacy) | single-channel webhook fallback for briefing delivery |
+| `DISCORD_CHANNEL_ROUTES` | env (optional JSON) | bot delivery route map, e.g. `{"daily":"<channel_id>","stocks":"<id>"}` until Phase 6 provisioning |
 | `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY` | env | OpenRouter first (Q12) |
 | `LLM_MODEL_TRIAGE`, `LLM_MODEL_SUMMARY`, `LLM_MODEL_SYNTH`, `LLM_MODEL_CONFIG` | env | per-task models (Q13; summary falls back to triage model if unset) |
 | `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` | env (optional) | USD price fallback for `llm_calls.cost_est` when provider usage has no cost |
@@ -218,6 +221,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | owner wallets via `MYFUND_API_KEY` env (per-subscriber linking is Phase 6.6); GET `getPortfel.php?portfel=<exact name>&format=json`; myfund caches 5 min server-side (client adds none; poll floor not enforced in 2.3); one `as_of` per portfolio sync (Warsaw today), replace snapshot; apiKey never logged; public → #46 |
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber (same channel also carries #35 market overview/macro briefing) |
+| `briefing_delivery` | cron 19:10 Europe/Warsaw + 120s jitter | delivers pending/failed briefings (`failed` retried while attempts < 5) for today + sweeps earlier dates: bot REST (`DISCORD_BOT_TOKEN` + `DISCORD_CHANNEL_ROUTES` JSON) to fixed channels; owner/legacy single-channel webhook fallback (`DISCORD_DAILY_BRIEFING_WEBHOOK`); 1900 UTF-16-unit chunking, 429 retry_after (header/body), 5xx/network retry (base 5s); same-channel failure alert with webhook fallback; statuses sent/failed + attempts/delivered_at/error; job-level retries 0; no secrets in errors. Phase 6 caution: bot alert webhook fallback must be revisited for multi-tenant isolation |
 | `briefing_daily` | cron 19:00 Europe/Warsaw + 300s jitter | composes per-channel `briefings` payloads (daily/stocks/etfs/bonds/purchased/investors) from fresh synthesis outputs + stale/missing source notes (human-readable, no internal keys/issue numbers); missing sections stated in pl/en user-facing text (never silent); idempotent per date/channel but never overwrites delivery-final rows (statuses: composed/empty from composer, sent/failed from #36); job status partial when all channels empty; subscriber-scoped rows deferred to Phase 6 #60/#63 |
 | `content_cache` | interval 60 min + 240s jitter | URL-hash summary cache for kept articles; unchanged content = cache hit (zero calls); changed content re-summarized via budget gateway (task summary, cheap model); cumulative hit-rate in `settings.content_cache_stats` for `/status` |
 | `synthesis` | interval 60 min + 300s jitter | strong model (`LLM_MODEL_SYNTH` via budget gateway only) over triaged articles + live prices/FX; market summary + watchlist company analyses; `synthesis_outputs` content-hash/TTL cache; strict JSON validation |

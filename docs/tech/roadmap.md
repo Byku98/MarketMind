@@ -271,7 +271,7 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       prefiltered input); suggestions carry rationale + downside statement.
 - [ ] **3.7 💰 Bond suggestion (LOW priority — last)** — community datasets
       (pinned) + NBP rates → buy/no-buy note. Extend if macro layer arrives.
-- [x] **3.8 Briefing composer** ? sections: market overview, macro/country
+- [x] **3.8 Briefing composer** — sections: market overview, macro/country
       mood, watchlist companies, portfolio (P/L + suggestions), bonds note;
       per-channel formatting for daily-briefing; graceful empty-data days
       (briefing says what's missing, never silent). Implemented 2026-12-31
@@ -285,14 +285,31 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       delivery #36 sets sent/failed, composer never overwrites sent/failed;
       idempotent per (date, channel); `briefing_daily` job cron 19:00
       Europe/Warsaw + 300s jitter, status partial when all channels empty
-      (default jobs 10). **Scope note:** composer is owner-scoped until
-      Phase 6.3 #60/#63 adds subscriber_id + per-subscriber routing/language
-      to `briefings` (unique date+channel now); follow-up comment on #60.
-      Open design question: whether #daily carries market overview/macro or
-      stays strictly gains/losses summary (design-tree says gains/losses).
+      (default jobs 11 with delivery). **Scope note:** composer is
+      owner-scoped until Phase 6.3 #60/#63 adds subscriber_id + per-subscriber
+      routing/language to `briefings` (unique date+channel now); follow-up
+      comment on #60. Settled 2026-12-31 (user): #daily carries market
+      overview + macro mood (#35 composer) AND the daily gains/losses summary
+      once P/L lands (design-tree/architecture updated).
 - [ ] **3.9 Discord delivery** — bot REST client (token from server env) to
       per-subscriber channels; webhook fallback only for owner/legacy single
       channel; rate limits, retry; delivery failures alert to the same channel.
+      Code implemented 2026-12-31 (#36): `app/discord/delivery.py` +
+      migration 0007 delivery columns (`delivery_attempts`, `delivered_at`,
+      `delivery_error`); bot mode (`DISCORD_BOT_TOKEN` +
+      `DISCORD_CHANNEL_ROUTES` JSON → `/channels/{id}/messages`),
+      owner/legacy single-channel webhook fallback
+      (`DISCORD_DAILY_BRIEFING_WEBHOOK`); 1900 UTF-16-unit chunking, 429
+      retry_after (header or body), 5xx/network exponential backoff
+      (base 5s), same-channel failure alert with webhook fallback, statuses
+      composed/empty → sent/failed, failed rows retried while
+      `delivery_attempts < 5`, scheduler sweep delivers earlier pending/late
+      rows, secrets never in errors/rows; `briefing_delivery` cron 19:10
+      Europe/Warsaw + 120s jitter (default jobs 11; job-level retries 0 —
+      retry handled in-row). **Exit still open:** real end-to-end Discord
+      smoke needs Discord bot token/routes or owner webhook in server env and
+      a Phase 3 release; token cost per briefing per subscriber lands with
+      Phase 6.3/#63.
 
 Exit criteria: end-to-end daily run produces a real briefing in real Discord
 channels from live data; token cost per briefing measured and stored per

@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     discord_daily_briefing_webhook: str | None = Field(
         None, validation_alias="DISCORD_DAILY_BRIEFING_WEBHOOK"
     )
+    discord_bot_token: str | None = Field(None, validation_alias="DISCORD_BOT_TOKEN")
+    discord_public_key: str | None = Field(None, validation_alias="DISCORD_PUBLIC_KEY")
+    discord_owner_role_id: str | None = Field(
+        None, validation_alias="DISCORD_OWNER_ROLE_ID"
+    )
+    discord_guild_id: str | None = Field(None, validation_alias="DISCORD_GUILD_ID")
+    discord_channel_routes: str | None = Field(
+        None, validation_alias="DISCORD_CHANNEL_ROUTES"
+    )
     myfund_api_key: str | None = Field(None, validation_alias="MYFUND_API_KEY")
 
 

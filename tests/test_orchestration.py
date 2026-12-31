@@ -253,6 +253,7 @@ def test_default_collection_jobs_matches_registry():
             "synthesis",
             "content_cache",
             "briefing_daily",
+            "briefing_delivery",
         }
     ]
     for name, func in jobs:
