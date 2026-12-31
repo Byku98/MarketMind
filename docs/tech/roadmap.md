@@ -280,8 +280,15 @@ Depends on Phase 2 data flowing. 💰 investor reviews before first generation.
       wording guardrails wired into composer `#purchased` (detail) and
       `#daily` P/L summary; no action/tax advice language. Verified live
       myfund snapshot semantics (16 holdings: cost/valuation identities
-      consistent, 3 currencies, 4 bonds). Tests: `tests/test_pl.py` (15
-      cases covering investor mandatory test list). **Remaining:** realized
+      consistent, 3 currencies, 4 bonds). Tests: `tests/test_pl.py` (18
+      cases covering investor mandatory test list + review-note fixes:
+      reconciled P/L-covered subtotal, invalid snapshot date/stale snapshot
+      issues, GPW/myfund conflict propagation, currency conflicts, **156
+      total passed**). Review note fixes: tier P/L line displays reconciled
+      P/L-covered market value (`pnl_covered_market_value_pln`), detail shows
+      known values when P/L withheld, price-date FX wording, snapshot
+      staleness flag, explicit invalid `as_of`, no broad bond prefix guessing,
+      no "— PLN" leak for unsupported-base positions. **Remaining:** realized
       P/L, true base-currency total return, daily gains/losses change and
       manual ledger land with #63/6.6; daily change not inferred from
       unverified `zysk` fields.

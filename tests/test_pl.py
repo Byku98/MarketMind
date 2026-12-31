@@ -10,19 +10,26 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from app.briefing import composer
 from app.db.connection import connect
 from app.db.migrate import apply_migrations
 from app.portfolio.format import format_pl_report
-from app.portfolio.pl import compute_pl_report
+from app.portfolio.pl import _dec, compute_pl_report
 
 
 def _conn(tmp_path: Path):
     conn = connect(tmp_path / "pl.db")
     apply_migrations(conn)
     return conn
+
+
+def _report(conn, now: datetime | None = None):
+    return compute_pl_report(
+        conn, now=now or datetime(2026, 12, 31, 23, 0, tzinfo=UTC)
+    )
 
 
 def _portfolio(
@@ -149,7 +156,7 @@ def test_pln_gain_and_loss_tier_percentage_from_summed_cost(tmp_path):
             raw_values={"wartoscZakupu": "500"},
         )
 
-        report = compute_pl_report(conn)
+        report = _report(conn)
         by_ticker = {p["ticker"]: p for p in report["positions"]}
         gain = by_ticker["GAIN"]
         assert gain["cost_basis_native"] == "1000"
@@ -209,7 +216,7 @@ def test_zero_negative_units_and_non_positive_avg_cost(tmp_path):
             avg_cost="0",
             raw_values={"cenaZakupu": "0"},
         )
-        report = compute_pl_report(conn)
+        report = _report(conn)
         positions = {p["ticker"]: p for p in report["positions"]}
         assert "zero_units" in positions["ZERO"]["issues"]
         assert positions["ZERO"]["value_pln"] is None
@@ -239,8 +246,19 @@ def test_missing_cost_keeps_market_value_but_withholds_pnl(tmp_path):
         _symbol(conn, "NOCOST")
         _price(conn, "NOCOST", close="110")
         _holding(conn, pid, "NOCOST", units="10", avg_cost=None)
-        report = compute_pl_report(conn)
-        pos = report["positions"][0]
+        _symbol(conn, "WITHCOST")
+        _price(conn, "WITHCOST", close="110")
+        _holding(
+            conn,
+            pid,
+            "WITHCOST",
+            units="10",
+            avg_cost="100",
+            raw_values={"wartoscZakupu": "1000"},
+        )
+        report = _report(conn)
+        positions = {p["ticker"]: p for p in report["positions"]}
+        pos = positions["NOCOST"]
         assert "cost_missing" in pos["issues"]
         assert pos["cost_basis_native"] is None
         assert pos["value_pln"] == "1100"
@@ -248,11 +266,22 @@ def test_missing_cost_keeps_market_value_but_withholds_pnl(tmp_path):
         assert pos["pnl_complete"] is False
         assert pos["unrealized_pl_native"] is None
         tier = report["tiers"]["long"]
-        assert tier["market_value_pln_covered"] == "1100"
-        assert tier["value_covered_positions"] == 1
-        assert tier["pnl_covered_positions"] == 0
+        assert tier["market_value_pln_covered"] == "2200"
+        assert tier["pnl_covered_market_value_pln"] == "1100"
+        assert tier["cost_basis_pln_covered"] == "1000"
+        assert tier["unrealized_pl_pln_covered"] == "100"
+        assert tier["unrealized_pl_pct_covered"] == "0.1"
+        assert tier["value_covered_positions"] == 2
+        assert tier["pnl_covered_positions"] == 1
         assert tier["coverage_warning"] is True
         assert tier["positions_excluded"][0]["ticker"] == "NOCOST"
+
+        text = format_pl_report(report, language="en", detail=True)
+        # Displayed P/L-covered subtotal reconciles: 1100 - 1000 = 100.
+        assert "value 1100 PLN, cost 1000 PLN, P/L 100 PLN (10.00%)" in text
+        # The NOCOST position's known value is still shown in detail.
+        assert "NOCOST" in text
+        assert "value 1100 PLN; P/L unavailable" in text
     finally:
         conn.close()
 
@@ -265,7 +294,7 @@ def test_missing_price_drops_coverage_and_stale_price_excluded(tmp_path):
         _symbol(conn, "STALE")
         _price(conn, "STALE", close="100", date="2026-12-20")
         _holding(conn, pid, "STALE")
-        report = compute_pl_report(conn)
+        report = _report(conn)
         positions = {p["ticker"]: p for p in report["positions"]}
         assert "price_missing" in positions["UNKNOWN"]["issues"]
         assert positions["UNKNOWN"]["value_pln"] is None
@@ -292,7 +321,7 @@ def test_prior_close_within_window_and_weekend_fx_rule(tmp_path):
         _fx(conn, "USD", "2026-12-27", "3.9")
         _fx(conn, "USD", "2026-12-28", "4.0")
         _fx(conn, "USD", "2026-12-31", "4.5")
-        report = compute_pl_report(conn)
+        report = _report(conn)
         pos = report["positions"][0]
         assert pos["price_source"] == "gpw_prior_close"
         assert "prior_close" in pos["issues"]
@@ -323,7 +352,7 @@ def test_missing_and_stale_fx_never_fall_back_to_one(tmp_path):
         _price(conn, "STALEFX", close="100", currency="EUR")
         _holding(conn, pid, "STALEFX", currency="EUR")
         _fx(conn, "EUR", "2026-12-20", "4.2")  # stale for 2026-12-31
-        report = compute_pl_report(conn)
+        report = _report(conn)
         positions = {p["ticker"]: p for p in report["positions"]}
         missing = positions["MISSFX"]
         assert "fx_missing" in missing["issues"]
@@ -354,7 +383,7 @@ def test_cost_conflict_withholds_pnl_and_shows_both_figures(tmp_path):
             avg_cost="100",
             raw_values={"wartoscZakupu": "1200"},
         )
-        report = compute_pl_report(conn)
+        report = _report(conn)
         pos = report["positions"][0]
         assert "cost_conflict" in pos["issues"]
         assert pos["cost_basis_native"] is None
@@ -382,7 +411,7 @@ def test_duplicate_tickers_across_wallets_and_tiers_aggregate_correctly(tmp_path
         _holding(conn, long_b, "DUP", units="5", avg_cost="120")
         _holding(conn, savings, "DUP", units="2", avg_cost="90")
 
-        report = compute_pl_report(conn)
+        report = _report(conn)
         long_positions = [p for p in report["positions"] if p["tier_bucket"] == "long"]
         assert len(long_positions) == 2  # per-wallet rows, not deduplicated
         long_tier = report["tiers"]["long"]
@@ -416,7 +445,7 @@ def test_null_tier_goes_to_unassigned_not_long_or_savings(tmp_path):
         _symbol(conn, "PKO")
         _price(conn, "PKO", close="110")
         _holding(conn, unassigned, "PKO")
-        report = compute_pl_report(conn)
+        report = _report(conn)
         pos = report["positions"][0]
         assert pos["tier"] is None
         assert pos["tier_bucket"] == "unassigned"
@@ -461,7 +490,7 @@ def test_bond_uses_verified_myfund_valuation_and_flags_ambiguity(tmp_path):
             typ="Obligacje skarbowe",
             raw_values={"closeWaloru": "105", "wartoscWaloru": "9999"},
         )
-        report = compute_pl_report(conn)
+        report = _report(conn)
         positions = {p["ticker"]: p for p in report["positions"]}
         bond = positions["OSP_EDO0436"]
         assert bond["instrument_kind"] == "bond"
@@ -496,7 +525,7 @@ def test_unknown_symbol_uses_same_day_myfund_valuation_or_incomplete(tmp_path):
             raw_values={"closeWaloru": "120", "wartoscWaloru": "1200"},
         )
         _holding(conn, pid, "UNKNOWN_NODATA", units="10", avg_cost="100")
-        report = compute_pl_report(conn)
+        report = _report(conn)
         positions = {p["ticker"]: p for p in report["positions"]}
         ok = positions["UNKNOWN_FUND"]
         assert ok["price_source"] == "myfund_snapshot"
@@ -523,7 +552,7 @@ def test_blank_currency_and_non_pln_base_are_explicit(tmp_path):
         _symbol(conn, "USDBASE")
         _price(conn, "USDBASE", close="100")
         _holding(conn, usd_wallet, "USDBASE", currency="PLN")
-        report = compute_pl_report(conn)
+        report = _report(conn)
         positions = {p["ticker"]: p for p in report["positions"]}
         no_cur = positions["NOCUR"]
         assert no_cur["currency"] is None
@@ -565,7 +594,7 @@ def test_gpw_exact_wins_conflict_flagged_and_latest_snapshot_only(tmp_path):
         )
         _symbol(conn, "OLD")
         _price(conn, "OLD", close="2", date="2026-12-30")
-        report = compute_pl_report(conn)
+        report = _report(conn)
         positions = {p["ticker"]: p for p in report["positions"]}
         assert set(positions) == {"CONF"}
         conf = positions["CONF"]
@@ -573,6 +602,138 @@ def test_gpw_exact_wins_conflict_flagged_and_latest_snapshot_only(tmp_path):
         assert conf["price"] == "110"
         assert "source_conflict" in conf["issues"]
         assert conf["value_pln"] == "1100"
+    finally:
+        conn.close()
+
+
+def test_currency_conflict_and_other_explicit_issue_paths(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        pid = _portfolio(conn)
+        _symbol(conn, "CURCONFLICT", currency="PLN")
+        _price(conn, "CURCONFLICT", close="110")
+        # raw currency says USD, holdings column says PLN, symbol says PLN
+        _holding(
+            conn,
+            pid,
+            "CURCONFLICT",
+            currency="PLN",
+            raw_values={"walutaWaloru": "USD"},
+        )
+        _symbol(conn, "SYMCONFLICT", currency="USD")
+        _price(conn, "SYMCONFLICT", close="110", currency="USD")
+        _holding(conn, pid, "SYMCONFLICT", currency="PLN")
+        _symbol(conn, "BADCOST", currency="PLN")
+        _price(conn, "BADCOST", close="110")
+        _holding(
+            conn,
+            pid,
+            "BADCOST",
+            units="10",
+            avg_cost="100",
+            raw_values={"wartoscZakupu": "0"},
+        )
+        report = _report(conn)
+        positions = {p["ticker"]: p for p in report["positions"]}
+        raw_conflict = positions["CURCONFLICT"]
+        assert "currency_conflict" in raw_conflict["issues"]
+        assert "cost_currency_unknown" in raw_conflict["issues"]
+        assert raw_conflict["currency"] is None
+        assert raw_conflict["value_pln"] is None
+        assert raw_conflict["unrealized_pl_native"] is None
+        sym_conflict = positions["SYMCONFLICT"]
+        assert "currency_conflict" in sym_conflict["issues"]
+        assert "cost_currency_unknown" in sym_conflict["issues"]
+        assert sym_conflict["value_pln"] is None
+        bad_cost = positions["BADCOST"]
+        assert "cost_non_positive" in bad_cost["issues"]
+        assert bad_cost["cost_basis_native"] is None
+        assert bad_cost["cost_basis_alternatives"] == {
+            "myfund_wartoscZakupu": "0",
+            "units_x_avg_cost": "1000",
+        }
+        assert bad_cost["value_pln"] == "1100"
+        assert bad_cost["unrealized_pl_native"] is None
+    finally:
+        conn.close()
+
+
+def test_unsupported_base_tiers_excluded_and_dec_formats(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        pid = _portfolio(conn, "USD wallet", base_currency="USD", tier="long")
+        _symbol(conn, "USDBASE")
+        _price(conn, "USDBASE", close="100")
+        _holding(conn, pid, "USDBASE", currency="PLN")
+        report = _report(conn)
+        tier = report["tiers"]["long"]
+        assert tier["positions_total"] == 1
+        assert tier["value_covered_positions"] == 0
+        assert tier["pnl_covered_positions"] == 0
+        assert tier["market_value_pln_covered"] == "0"
+        assert tier["pnl_covered_market_value_pln"] is None
+        assert tier["coverage_warning"] is True
+        assert tier["positions_excluded"][0]["issues"] == ["unsupported_base_currency"]
+        text = format_pl_report(report, language="en", detail=True)
+        assert "USDBASE" in text
+        assert "no base-currency conversion" in text
+        assert "value 100 PLN; P/L" not in text
+
+        assert _dec("1 234,56") == Decimal("1234.56")
+        assert _dec("1.234,56") == Decimal("1234.56")
+        assert _dec("1,234.56") == Decimal("1234.56")
+    finally:
+        conn.close()
+
+
+def test_invalid_as_of_stale_snapshot_and_gpw_myfund_conflict(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        bad_pid = _portfolio(conn, "Bad date wallet")
+        _holding(conn, bad_pid, "BADDATE", as_of="not-a-date")
+        stale_pid = _portfolio(conn, "Stale wallet")
+        _holding(
+            conn,
+            stale_pid,
+            "STALESNAP",
+            as_of="2026-12-29",
+            raw_values={"closeWaloru": "110", "wartoscWaloru": "1100"},
+        )
+        conf_pid = _portfolio(conn, "Conflict wallet")
+        _symbol(conn, "MYCONF")
+        _price(conn, "MYCONF", close="110")
+        _holding(
+            conn,
+            conf_pid,
+            "MYCONF",
+            raw_values={"closeWaloru": "105", "wartoscWaloru": "9999"},
+        )
+        report = _report(conn)
+        positions = {p["ticker"]: p for p in report["positions"]}
+        bad_date = positions["BADDATE"]
+        assert "invalid_as_of" in bad_date["issues"]
+        assert bad_date["value_pln"] is None
+
+        stale = positions["STALESNAP"]
+        assert "snapshot_stale" in stale["issues"]
+        assert stale["value_pln"] == "1100"
+        assert report["snapshot_stale"] is True
+        assert any("older than expected" in w for w in report["warnings"])
+        text = format_pl_report(report, language="en", detail=True)
+        assert "Portfolio snapshot is older than expected" in text
+
+        conf = positions["MYCONF"]
+        assert conf["price_source"] == "gpw_close"
+        assert "myfund_valuation_conflict" in conf["issues"]
+        assert conf["value_pln"] == "1100"
+
+        # Fresh snapshot (same day / previous day) is not stale.
+        fresh = _report(
+            conn, now=datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+        )
+        fresh_positions = {p["ticker"]: p for p in fresh["positions"]}
+        assert "snapshot_stale" not in fresh_positions["STALESNAP"]["issues"]
+        assert fresh["snapshot_stale"] is False
     finally:
         conn.close()
 
@@ -597,10 +758,10 @@ def test_pl_format_and_composer_purchased_daily_sections(tmp_path):
             typ="Obligacje skarbowe",
             raw_values={"closeWaloru": "105", "wartoscWaloru": "1050"},
         )
-        report = compute_pl_report(conn)
+        report = _report(conn)
         for language, tokens in {
-            "en": ("Portfolio P/L", "Realized P/L: not available", "Current-FX P/L"),
-            "pl": ("Wyniki portfela", "P/L zrealizowany: brak danych", "bieżącego FX"),
+            "en": ("Portfolio P/L", "Realized P/L: not available", "price-date FX"),
+            "pl": ("Wyniki portfela", "P/L zrealizowany: brak danych", "z dnia wyceny"),
         }.items():
             text = format_pl_report(report, language=language, detail=True)
             for token in tokens:
@@ -655,7 +816,7 @@ def test_myfund_symbol_mapping_resolves_gpw_price(tmp_path):
         conn.commit()
         _price(conn, "PKO", close="110")
         _holding(conn, pid, "PKO_PL")
-        report = compute_pl_report(conn)
+        report = _report(conn)
         pos = report["positions"][0]
         assert pos["price_source"] == "gpw_close"
         assert pos["price"] == "110"

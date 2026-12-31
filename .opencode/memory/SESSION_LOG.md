@@ -34,12 +34,22 @@ Format per entry:
   `wartoscZakupu == units × cenaZakupu` and `wartoscWaloru == units ×
   closeWaloru` consistent 16/16; live sync smoke had 0 cost/valuation
   issues, only expected `fx_missing` without FX rows.
-- Tests: `tests/test_pl.py` 15 cases covering the investor mandatory list
+- Tests: `tests/test_pl.py` 18 cases covering the investor mandatory list
   (gain/loss/tier-summed pct, zero/negative units, non-positive avg cost,
   missing cost/price, stale/prior close, weekend FX, missing/stale FX,
   cost conflict, duplicate wallets/tiers, unassigned, bonds, unknown
   symbols, blank/non-PLN currency, source conflict + latest snapshot,
-  mapping, format/composer PL/EN). Full suite **153 passed**; ruff clean.
+  mapping, format/composer PL/EN) + review-note fixes (mixed coverage
+  P/L-covered subtotal, currency conflicts, unsupported-base tier counts,
+  invalid/stale snapshot, GPW vs myfund conflict propagation, Polish
+  decimal formats, detail value visibility). Full suite **156 passed**;
+  ruff clean.
+- Reviewer verdict PASS-WITH-NOTES; all concrete notes fixed: reconciled
+  `pnl_covered_market_value_pln` display, `invalid_as_of` issue, GPW-branch
+  myfund conflict propagation, no FX fallback on missing date, price-date
+  FX wording, narrower bond classification, stale snapshot warning,
+  extra tests, formatter shows known value with P/L withheld and no
+  "— PLN" leak for unsupported-base positions.
 - Docs: roadmap 3.5 implemented + remaining scope; architecture module map;
   TODO #32 entry; issue comment records review verdict.
 
@@ -51,7 +61,7 @@ explicitly deferred to #63/6.6; do not infer them from `zysk` fields.
 
 **Branch state:** `feat/pl-engine` → PR #97 (squash); production `v0.2.0`.
 
-**Next:** Reviewer gate on #97; then #33 suggestion engine (investor gate);
+**Next:** Merge #97/#32; then #33 suggestion engine (investor gate);
 server LLM/Discord env + Phase 3 release still pending user action (#24).
 
 ## 2026-12-31 — Discord briefing delivery implemented (#36 code; live smoke pending)

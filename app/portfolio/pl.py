@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 WARSAW = ZoneInfo("Europe/Warsaw")
 PRICE_FRESHNESS_DAYS = 4
+SNAPSHOT_FRESHNESS_DAYS = 1
 BASE_CURRENCY = "PLN"
 TIERS = ("long", "savings", "unassigned")
 _RATIO_QUANT = Decimal("0.000001")
@@ -202,6 +203,8 @@ def _resolve_price(
             Decimal("0.01"), abs(close) * Decimal("0.001")
         ):
             issues.append("source_conflict")
+        if "myfund_valuation_conflict" in myfund_issues:
+            issues.append("myfund_valuation_conflict")
         return close, "gpw_close", str(exact["date"]), issues
     if myfund_price is not None:
         return myfund_price, "myfund_snapshot", as_of.isoformat(), myfund_issues
@@ -211,7 +214,10 @@ def _resolve_price(
         if price_date is None or close is None or close <= 0:
             return None, None, None, ["invalid_price"]
         if (as_of - price_date).days <= PRICE_FRESHNESS_DAYS:
-            return close, "gpw_prior_close", price_date.isoformat(), ["prior_close"]
+            if "myfund_valuation_conflict" in myfund_issues:
+                issues.append("myfund_valuation_conflict")
+            issues.append("prior_close")
+            return close, "gpw_prior_close", price_date.isoformat(), issues
         issues.extend(myfund_issues)
         issues.append("stale_price")
         return None, None, None, issues
@@ -229,11 +235,9 @@ def _resolve_fx(
     if currency is None:
         return None, None, []
     if currency == "PLN":
-        return (
-            Decimal(1),
-            valuation_date.isoformat() if valuation_date else None,
-            ["fx_date_missing"] if valuation_date is None else [],
-        )
+        if valuation_date is None:
+            return None, None, ["fx_date_missing"]
+        return Decimal(1), valuation_date.isoformat(), []
     if valuation_date is None:
         return None, None, ["fx_missing"]
     row = conn.execute(
@@ -270,7 +274,7 @@ def _instrument_kind(
             return "etf"
     typ = str(fields.get("typ") or "").lower()
     if "obligac" in typ or str(fields.get("tickerClear", "")).upper().startswith(
-        ("OSP_", "EDO", "DS", "WZ", "OK", "IZ")
+        ("OSP_", "EDO")
     ):
         return "bond"
     if "etf" in typ or "etc" in typ:
@@ -285,6 +289,9 @@ def compute_pl_report(
 ) -> dict[str, Any]:
     """Compute the investor-approved snapshot unrealized P/L report."""
     now = now or datetime.now(UTC)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
+    today_warsaw = now.astimezone(WARSAW).date()
     canonical, mapped = _load_symbols(conn)
     rows = conn.execute(
         """
@@ -307,9 +314,13 @@ def compute_pl_report(
         fields = _parse_json(row["raw_json"])
         as_of = _parse_date(row["as_of"])
         as_of_iso = as_of.isoformat() if as_of else None
+        issues: list[str] = []
         if as_of_iso:
             snapshot_dates.add(as_of_iso)
-        issues: list[str] = []
+        else:
+            issues.append("invalid_as_of")
+        if as_of is not None and (today_warsaw - as_of).days > SNAPSHOT_FRESHNESS_DAYS:
+            issues.append("snapshot_stale")
         tier_bucket = _tier_bucket(row["tier"])
         wallet_name = str(row["wallet_name"])
         ticker = str(row["ticker"])
@@ -496,6 +507,14 @@ def compute_pl_report(
             ),
             Decimal(0),
         )
+        pnl_covered_market_value = sum(
+            (
+                Decimal(p["value_pln"])
+                for p in pnl_covered
+                if p["value_pln"] is not None
+            ),
+            Decimal(0),
+        )
         cost_pln = sum(
             (
                 Decimal(p["cost_basis_native"]) * Decimal(p["fx_rate"])
@@ -556,6 +575,9 @@ def compute_pl_report(
             "value_covered_positions": len(value_covered),
             "pnl_covered_positions": len(pnl_covered),
             "market_value_pln_covered": _s(market_value),
+            "pnl_covered_market_value_pln": _s(pnl_covered_market_value)
+            if pnl_covered
+            else None,
             "cost_basis_pln_covered": _s(cost_pln) if pnl_covered else None,
             "unrealized_pl_pln_covered": _s(pnl_pln) if pnl_covered else None,
             "unrealized_pl_pct_covered": _ratio(pnl_pln / cost_pln)
@@ -569,8 +591,9 @@ def compute_pl_report(
         }
 
     as_of_top = (
-        max(snapshot_dates) if snapshot_dates else now.astimezone(WARSAW).date().isoformat()
+        max(snapshot_dates) if snapshot_dates else today_warsaw.isoformat()
     )
+    stale_snapshots = any("snapshot_stale" in p["issues"] for p in positions)
     warnings = [
         f"Unrealized P/L — informational, as of {as_of_top}.",
         "Securities only; excludes cash, liabilities, dividends, interest, fees, "
@@ -579,13 +602,18 @@ def compute_pl_report(
         "Cost basis: myfund snapshot; fee treatment not verified.",
         "Tier owner-assigned; unassigned positions are excluded from tier totals.",
         "Pre-tax; not investment or tax advice. Wrapper tax treatment not assessed.",
-        "Current-FX P/L is a translation of local-currency P/L, excluding FX "
+        "Price-date FX P/L is a translation of local-currency P/L, excluding FX "
         "gain/loss on invested capital.",
         "Bond provider valuations are labelled as valuation changes, not capital gains.",
     ]
+    if stale_snapshots:
+        warnings.append(
+            "Myfund holdings snapshot is older than expected; P/L may be stale."
+        )
     return {
         "as_of": as_of_top,
         "base_currency": BASE_CURRENCY,
+        "snapshot_stale": stale_snapshots,
         "realized": {
             "status": "not_computed",
             "reason": "no_transaction_ledger",
