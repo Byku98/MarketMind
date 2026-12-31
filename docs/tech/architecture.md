@@ -54,6 +54,7 @@ app/
 │   ├── crypto.py      # Fernet/AES-GCM; master key from SECRET_MASTER_KEY
 │   └── service.py     # per-subscriber myfund credential storage only
 ├── collectors/        # one module per source; failure-isolated (2.1–2.4)
+│   ├── orchestration.py# collected-today/stale status + full cycle (2.6)
 │   ├── gpw_xls.py     # daily XLS archives → prices (xlrd BIFF8; 2.1)
 │   ├── rss.py         # portal/source feeds → articles (feedparser; 2.2)
 │   │                  # + readability content cache in articles summary/content
@@ -197,7 +198,7 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A latest (`api.nbp.pl/.../tables/A/?format=json`); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries; 404 date = no publication |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
 | `briefing_daily` | cron (evening) | reads `job_runs`; degrades loudly; routes per subscriber |
-| `stale_source_check` | daily | no data N days → flag + briefing note |
+| `stale_source_check` | cron 21:00 Europe/Warsaw + 300s jitter | computes per-source last date / collected-today / stale flags for gpw_xls, nbp, rss, myfund (thresholds 4/5/2/3 days); logs to `job_runs` (`partial` when any stale); feeds future briefing note. `run_collection_cycle()` in `app/collectors/orchestration.py` replays all collectors with isolated `job_runs` rows |
 
 Registry = declarative `default_jobs()` in `scheduler/jobs.py` (`JobSpec`:
 cron/interval trigger + jitter + retry/backoff); each run inserts a
