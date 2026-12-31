@@ -81,7 +81,9 @@ criteria; this file lists issue numbers and current state. Project board:
       #35 briefing composer, #32 P/L engine (investor review recorded;
       snapshot unrealized P/L only, realized deferred to #63/6.6), #33
       suggestion engine (investor review recorded; deterministic
-      review-candidate screening only, placement notes, suggestions table)
+      review-candidate screening only, placement notes, suggestions table),
+      #34 bond screening note (investor review recorded; three-state
+      first-period note, official+pinned community, `#bonds` un-degraded)
 - [ ] #36 — Phase 3.9 Discord delivery (enhancement, P1; code merged, live
       Discord smoke pending Discord env + release) — sub of #17
 

@@ -126,6 +126,7 @@ def default_collection_jobs() -> tuple[tuple[str, Callable[[sqlite3.Connection],
             "content_cache",
             "briefing_daily",
             "briefing_delivery",
+            "bond_note",
         }
     )
 

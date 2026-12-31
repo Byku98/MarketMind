@@ -10,6 +10,45 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Bond screening note implemented (#34 investor gate)
+
+**Done:** Phase 3.7 (#34, last Phase 3 item) on `feat/bond-suggestion` → PR pending:
+- Market-scout verified sources live; investor gate verdict **PASS on
+  scope / CHANGES REQUIRED framing** implemented: no literal buy/no-buy;
+  three states `review_candidate` / `no_clear_case` / `insufficient_data`;
+  no ranking, no LLM.
+- `app/bonds/note.py`: exact Decimal engine; first-period spreads vs NBP ref
+  and CPI yoy; margin component only (never folded/numeric); constants
+  MIN_SPREAD_PP 0.25, MIN_MARGIN_PP 0.50, LOCKED_FEE_PLN 50.00 (6m maturity
+  exception); sale window closed/unknown; missing field/conflict/benchmark
+  gating; all-insufficient/all-source-down suppresses whole note; offer
+  month mismatch suppresses stale; category-specific downside (inflation/
+  ref/fixed); mandatory disclaimer; forbidden-wording-safe PL/EN; content
+  hash; `bond_notes` persistence migration 0009 (same-day idempotent).
+- `app/collectors/bonds.py`: official offer pages (`obligacjeskarbowe.pl` 8
+  slugs) primary + pinned community cache commit 78b972c cross-check/
+  fallback (fee/margin; conflicts -> source_conflict); NBP ref XML; GUS CPI
+  yoy CSV (cp1250, stale >2 months); offer_month derived from sale windows;
+  nb job `bond_note` cron 07:00 Europe/Warsaw + 300s jitter (default jobs 12,
+  excluded from collection cycle).
+- Composer un-degrades `#bonds` with current-month note; stale/missing shows
+  degraded reason; no duplicate in #daily.
+- Tests `tests/test_bonds.py` 15 cases; migration 0009 + exact job sets;
+  full suite **194 passed**; ruff clean. Live smoke 2026-12-31: all sources
+  parsed clean; 4 inflation review candidates, TOS sale window closed
+  (official ended 30.12), OTS spread below, ROR/DOR margin below.
+
+**Gotchas:** community pinned SHA has 2026-12 series only (upstream monthly
+scraper broken; 2027-01 missing) → January official rows lack fee → rows
+insufficient → note suppressed until pinned/feed updated; TOS Dec sale
+window ends 30.12; no free retail yield/secondary prices; community repo has
+no license (documented attribution; owner accepted for internal feed use).
+
+**Branch state:** `feat/bond-suggestion`; production `v0.2.0`.
+
+**Next:** Reviewer gate #34; merge/close; Phase 3 code complete. Release tag
+still blocked on server LLM/Discord env + user OK.
+
 ## 2026-12-31 — Deterministic suggestion engine implemented (#33 investor gate)
 
 **Done:** Phase 3.6 (#33) on `feat/suggestion-engine` → PR #98:

@@ -14,14 +14,14 @@ EXPECTED_TABLES = {
     "sources", "articles", "symbols", "portfolios", "holdings", "prices",
     "fx_rates", "briefings", "llm_calls", "job_runs", "secrets", "settings",
     "symbol_mappings", "symbol_constituents", "prefilter_verdicts",
-    "synthesis_outputs", "content_summaries", "suggestions",
+    "synthesis_outputs", "content_summaries", "suggestions", "bond_notes",
 }
 
 
 def test_fresh_apply_clean_then_idempotent(tmp_path):
     conn = connect(tmp_path / "m.db")
     try:
-        assert apply_migrations(conn) == [1, 2, 3, 4, 5, 6, 7, 8]  # fresh: 0001-0008
+        assert apply_migrations(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]  # fresh: 0001-0009
         assert apply_migrations(conn) == []  # upgrade path: nothing new
         tables = {
             r["name"]
@@ -112,6 +112,14 @@ def test_upgrade_from_0001_adds_registry_schema(tmp_path):
             "last_emitted_at",
             "status",
         } <= suggestion_cols
+        (mig_dir / "0009_bond_notes.sql").write_text(
+            files["0009_bond_notes.sql"], encoding="utf-8"
+        )
+        assert apply_migrations(conn, mig_dir) == [9]
+        tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master")}
+        assert "bond_notes" in tables
+        bond_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bond_notes)")}
+        assert {"as_of", "content_hash", "payload_json", "created_at"} <= bond_cols
     finally:
         conn.close()
 

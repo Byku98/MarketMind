@@ -20,6 +20,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.ai.synthesis import SYNTHESIS_PROMPT_VERSION, get_latest_synthesis
+from app.bonds.note import get_latest_bond_note
 from app.collectors.orchestration import collection_status
 from app.portfolio.format import format_pl_report
 from app.portfolio.pl import compute_pl_report
@@ -55,7 +56,10 @@ LABELS: dict[str, dict[str, Any]] = {
         "missing_market": "Brak aktualnego podsumowania rynku.",
         "missing_stocks": "Brak aktualnych analiz spółek z watchlisty.",
         "missing_etfs": "Brak aktualnych analiz ETF.",
-        "missing_bonds": "Sekcja obligacji nie jest jeszcze dostępna w tej wersji.",
+        "missing_bonds": (
+            "Brak aktualnej notatki o obligacjach skarbowych; dane obligacji "
+            "są niedostępne lub nieaktualne."
+        ),
         "missing_portfolio": (
             "Podsumowanie portfela wraz z wynikami i rekomendacjami "
             "nie jest jeszcze dostępne w tej wersji."
@@ -89,7 +93,10 @@ LABELS: dict[str, dict[str, Any]] = {
         "missing_market": "No fresh market overview is available.",
         "missing_stocks": "No fresh watchlist company analyses are available.",
         "missing_etfs": "No fresh ETF analyses are available.",
-        "missing_bonds": "The bonds section is not available in this version yet.",
+        "missing_bonds": (
+            "No current treasury bond screening note is available "
+            "(offer data missing or stale)."
+        ),
         "missing_portfolio": (
             "Portfolio summary with performance and suggestions is not "
             "available in this version yet."
@@ -355,6 +362,19 @@ def compose_briefing(
                 ),
             }
         )
+    bond_note = get_latest_bond_note(conn)
+    current_offer_month = now.astimezone(WARSAW).strftime("%Y-%m")
+    bonds_sections: list[dict[str, str]] = []
+    if (
+        bond_note is not None
+        and not bond_note.get("suppressed")
+        and str(bond_note.get("offer_month") or "") == current_offer_month
+    ):
+        rendered_bonds = (bond_note.get("rendered") or {}).get(resolved_language)
+        if rendered_bonds:
+            bonds_sections.append(
+                {"title": labels["bonds"], "body": str(rendered_bonds)}
+            )
     purchased_sections: list[dict[str, str]] = []
     if has_portfolio:
         purchased_sections.append(
@@ -393,7 +413,7 @@ def compose_briefing(
             }
             for subject, _klass, output in etf_analyses
         ],
-        "bonds": [],
+        "bonds": bonds_sections,
         "purchased": purchased_sections,
         "investors": [],
     }
@@ -401,7 +421,7 @@ def compose_briefing(
         "daily": market_missing,
         "stocks": [] if stock_analyses else [str(labels["missing_stocks"])],
         "etfs": [] if etf_analyses else [str(labels["missing_etfs"])],
-        "bonds": [str(labels["missing_bonds"])],
+        "bonds": [] if bonds_sections else [str(labels["missing_bonds"])],
         "purchased": (
             [] if has_portfolio else [str(labels["missing_portfolio"])]
         ),
