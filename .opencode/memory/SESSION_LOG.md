@@ -10,6 +10,38 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Briefing composer implemented (#35)
+
+**Done:** Phase 3.8 (#35) implemented on `feat/briefing-composer` → PR #95:
+- `app/briefing/composer.py` — composes `briefings` rows per fixed channel
+  (`daily`, `stocks`, `etfs`, `bonds`, `purchased`) from fresh market +
+  company synthesis outputs (companies split by stock/etf asset_class),
+  adds stale/missing source notes from `collection_status`, states missing
+  sections explicitly in Polish/English: bonds (#34) and portfolio P/L +
+  suggestions (#32/#33 investor gate) degraded with reasons; empty channels
+  get non-empty payload text + status `empty` + `reason_if_empty` (never
+  silent); composed channels status `composed` (delivery #36 marks
+  sent/failed); idempotent per (date, channel).
+- `app/scheduler/jobs.py` — `briefing_daily` cron 19:00 Europe/Warsaw +
+  300s jitter, 2 retries (default jobs 10; collection cycle excludes
+  AI/briefing jobs).
+- Tests: `tests/test_briefing.py` (sections/channels/etf split, bond and
+  portfolio degraded reasons, stale note, idempotent rerun, empty day
+  pl/en reasons, job registration); **124 passed**; ruff clean.
+- Docs: roadmap 3.8 checked, architecture module/scheduler rows, TODO index.
+
+**Gotchas:** portfolio section deliberately no P/L/suggestions yet
+(investor gate #32/#33); bonds note until #34; language labels pl/en
+while synthesis text language depends on synthesis prompt (currently
+Polish). Delivery #36 reads `briefings` where status `composed`/`empty`.
+
+**Branch state:** `feat/briefing-composer` → PR #95 (squash); production
+`v0.2.0`.
+
+**Next:** Batch 2 final — #36 Discord delivery (bot REST client, env token,
+rate-limit/retry, failures alert); then investor-gated #32/#33; ops
+#42-#44; Phase 6 Discord.
+
 ## 2026-12-31 — Content summary cache implemented (#31)
 
 **Done:** Phase 3.4 (#31) implemented on `feat/content-cache` → PR #94:
