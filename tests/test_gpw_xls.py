@@ -375,6 +375,7 @@ def test_default_jobs_schedules_gpw_daily_cron():
         "myfund_sync",
         "nbp_fx_daily",
         "stale_source_check",
+        "prefilter",
     }
     spec = jobs["gpw_xls_daily"]
     assert spec.func is gpw_xls.collect_gpw_daily_job

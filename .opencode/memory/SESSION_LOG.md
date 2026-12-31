@@ -10,6 +10,52 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Pre-filter rules engine implemented (#28; Phase 3 started)
+
+**Done:** Phase 3.1 (#28) implemented on `feat/prefilter-rules` → PR #91:
+- `app/ai/prefilter.py` — zero-token rules engine: recency (published_at
+  fallback collected_at), oldest-first normalized-title dedupe, active stock
+  symbol case-sensitive token/bigram matching (PKO BP → PKOBP), source
+  weights + whole-word keyword/macro weights + negative noise penalties;
+  symbol bonus never bypasses min_score/penalties; `min_score` decides
+  kept/skipped.
+- Migration `0004_prefilter_verdicts.sql` — one `prefilter_verdicts` row per
+  article (`url_hash` PK/FK, `rule_set_version`, `decision`, `rule`,
+  `score`, `reasons_json`, `decided_at`, `triaged_at`), upsert idempotent.
+- Pending selection: missing/old-version verdicts oldest-first with
+  `batch_limit` (backlog doesn't starve); config `prefilter_config` JSON
+  merges over defaults and validates finite non-negative weights; map
+  partial overrides keep defaults.
+- `articles_for_triage()` kept-only/fresh/untriaged read model for later
+  tiers; `mark_triaged()` cursor; no LLM client imports/called.
+- `app/scheduler/jobs.py` — `prefilter` interval 60 min + 120s jitter,
+  2 retries; default jobs now 6; collection cycle excludes prefilter/stale.
+- Review FAIL fixed before merge: real seed catalog symbol false positives
+  (stock-only case-sensitive token/bigram matching, bonus subject to score
+  threshold/negative penalties), verdict window starvation (pending join +
+  batch), dedupe newest-wins → oldest-first, mutable content_hash removed,
+  whole-word keywords, triage cursor/freshness/version, config merge +
+  validation, dead code/docs.
+- Tests: `tests/test_prefilter.py` (rule verdicts, seed-catalog noise,
+  negative-penalty symbol, dedupe precedence/similarity, recency fallback,
+  batch backlog/version refresh, triage cursor/freshness, config merge/error,
+  no LLM/HTTP imports, job registration); migrations updated (0004);
+  **95 passed**; ruff clean.
+- Docs: roadmap 3.1 checked, architecture module/scheduler rows, TODO index.
+
+**Gotchas:** active-symbol matching uses compact uppercase text so "PKO BP"
+matches ticker `PKOBP`; token economy audit is the `prefilter_verdicts` row
+(kept/skipped + rule + score + reasons). Keyword/negative matching is
+substring-based config stems (e.g. `inflacj`, `giełd`, `kryptowalut`).
+`articles_for_triage()` must stay the only gateway for #29+.
+
+**Branch state:** `feat/prefilter-rules` → PR #91 (squash); production
+still `v0.2.0` (no release tag for Phase 3 yet).
+
+**Next:** Batch 2 Phase 3 — #29 triage tier, #30 synthesis tier, #31 content
+cache, #35 briefing composer, #36 Discord delivery; investor-gated #32 P/L,
+#33 suggestions.
+
 ## 2026-12-31 — v0.2.0 released: Phase 2 collectors live
 
 **Done:** Bumped version 0.2.0 (PR #89, reviewer PASS-WITH-NOTES; merged
