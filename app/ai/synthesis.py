@@ -46,8 +46,8 @@ MARKET_SYSTEM_PROMPT = (
 )
 
 COMPANY_SYSTEM_PROMPT = (
-    "You are MarketMind's synthesis analyst. Write a concise company analysis "
-    "for the requested watchlist symbol using the provided price history and "
+    "You are MarketMind's synthesis analyst. Write a concise company/ETF "
+    "analysis for the requested watchlist symbol using the provided price history and "
     "TRIAGED news items only. Do not invent facts or give buy/sell orders. "
     "Return STRICT JSON only: "
     '{"text":"...","key_points":["..."],"risks":["..."]}. '
@@ -336,10 +336,10 @@ def resolve_watchlist(conn: sqlite3.Connection, explicit: Sequence[str] | None) 
     # Fallback: owner holdings resolved to active stock symbols (myfund
     # mappings -> compact exact -> unique stock ticker prefix, e.g. PKO ->
     # PKOBP; real myfund tickers like PKO/EDO_0436 no longer silently die).
-    stock_tickers = {
+    company_tickers = {
         str(row["ticker"]).upper()
         for row in conn.execute(
-            "SELECT ticker FROM symbols WHERE active = 1 AND asset_class = 'stock'"
+            "SELECT ticker FROM symbols WHERE active = 1 AND asset_class IN ('stock', 'etf')"
         ).fetchall()
     }
     myfund_map: dict[str, str] = {}
@@ -349,7 +349,7 @@ def resolve_watchlist(conn: sqlite3.Connection, explicit: Sequence[str] | None) 
         FROM symbol_mappings AS m
         JOIN symbols AS s ON s.id = m.symbol_id
         WHERE m.source = 'myfund' AND m.active = 1
-          AND s.active = 1 AND s.asset_class = 'stock'
+          AND s.active = 1 AND s.asset_class IN ('stock', 'etf')
         """
     ).fetchall():
         symbol = str(row["ticker"]).upper()
@@ -363,11 +363,11 @@ def resolve_watchlist(conn: sqlite3.Connection, explicit: Sequence[str] | None) 
         if not compact:
             continue
         resolved = myfund_map.get(raw) or myfund_map.get(compact)
-        if resolved is None and compact in stock_tickers:
+        if resolved is None and compact in company_tickers:
             resolved = compact
         if resolved is None:
             matches = sorted(
-                t for t in stock_tickers if t.startswith(compact) or compact.startswith(t)
+                t for t in company_tickers if t.startswith(compact) or compact.startswith(t)
             )
             if len(matches) == 1:
                 resolved = matches[0]
@@ -588,10 +588,10 @@ def run_synthesis(
                 "reason": "unknown_symbol",
             }
             continue
-        if str(symbol["asset_class"] or "") != "stock":
+        if str(symbol["asset_class"] or "") not in {"stock", "etf"}:
             counts["companies"][ticker] = {
                 "status": "skipped",
-                "reason": "not_company",
+                "reason": "unsupported_asset_class",
             }
             continue
         payload = _company_input(

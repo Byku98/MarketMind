@@ -25,10 +25,26 @@ Format per entry:
 - `app/scheduler/jobs.py` — `briefing_daily` cron 19:00 Europe/Warsaw +
   300s jitter, 2 retries (default jobs 10; collection cycle excludes
   AI/briefing jobs).
-- Tests: `tests/test_briefing.py` (sections/channels/etf split, bond and
-  portfolio degraded reasons, stale note, idempotent rerun, empty day
-  pl/en reasons, job registration); **124 passed**; ruff clean.
-- Docs: roadmap 3.8 checked, architecture module/scheduler rows, TODO index.
+- Tests: `tests/test_briefing.py` (sections/channels/etf split, degraded
+  user-facing bond/portfolio/investor reasons, stale note with human source
+  names, idempotent rerun + sent status preserved, empty day pl/en reasons +
+  unknown language fallback, fresh sources omit stale note, expired
+  synthesis ignored, datetime→Warsaw date, job registration); ETF synthesis
+  reachability test; **127 passed**; ruff clean.
+- Review FAIL fixes: synthesis now accepts stock+ETF watchlist symbols so
+  `#etfs` is reachable in production; subscriber-facing strings are
+  user-level pl/en labels (no issue numbers/phase jargon/raw source keys;
+  myfund staleness not shown in market channel); composer writes 6 channels
+  including investors; never overwrites sent/failed rows; localized
+  points/risks/empty text; payload has generated_at + composer_version;
+  unknown language falls back to pl consistently; datetime day converted to
+  Warsaw date; all-empty day job status partial; fresh-source/expiry tests;
+  owner-scoped deferral documented + #60 comment.
+- **Open decision before merge:** `#daily` channel mapping (design-tree says
+  gains/losses summary; composer currently routes market overview/macro to
+  #daily) — awaiting user choice.
+- Docs: roadmap 3.8 checked with scope note, architecture module/scheduler/
+  DB notes, TODO index.
 
 **Gotchas:** portfolio section deliberately no P/L/suggestions yet
 (investor gate #32/#33); bonds note until #34; language labels pl/en

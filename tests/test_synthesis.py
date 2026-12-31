@@ -609,6 +609,53 @@ def test_one_failing_subject_does_not_block_others_and_open_tx_raises(monkeypatc
         conn.close()
 
 
+def test_explicit_etf_watchlist_produces_company_analysis(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+        _seed_market_data(conn, now)
+        upsert_symbol(conn, "ETFBW20TR", "GPW", asset_class="etf", currency="PLN")
+        conn.execute(
+            "INSERT INTO prices (ticker, exchange, date, close, currency, source) "
+            "VALUES ('ETFBW20TR', 'GPW', '2026-12-30', '101.5', 'PLN', 'gpw_xls')"
+        )
+        conn.commit()
+        settings = _settings(monkeypatch)
+        seen: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            payload = json.loads(body["messages"][1]["content"])
+            if "symbol" in payload:
+                seen.append(payload["symbol"])
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {"text": "ETF analysis", "key_points": [], "risks": []}
+                                )
+                            }
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                },
+            )
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        outcome = run_synthesis(
+            conn, settings=settings, client=client, now=now, watchlist=["ETFBW20TR"]
+        )
+        assert outcome.status == "ok"
+        assert outcome.counts["companies"]["ETFBW20TR"]["status"] == "generated"
+        assert seen and seen[0]["ticker"] == "ETFBW20TR"
+        assert seen[0]["asset_class"] == "etf"
+    finally:
+        conn.close()
+
+
 def test_synthesis_job_registered():
     jobs = default_jobs()
     spec = jobs["synthesis"]

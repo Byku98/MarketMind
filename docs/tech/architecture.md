@@ -148,7 +148,8 @@ prices(id PK, ticker, exchange, date, close, currency,
        source)                                          -- GPW + embedded
 fx_rates(id PK, date, base, quote, rate, source)        -- USD/PLN, EUR/PLN
 briefings(id PK, date, subscriber_id, channel, payload_json, status,
-          reason_if_empty)
+          reason_if_empty) -- current migration owner-scoped UNIQUE(date,channel);
+          -- status composed|empty|sent|failed; subscriber scoping in Phase 6.3
 llm_calls(id PK, task, model, tokens_in, tokens_out, cost_est,
           created_at)  -- subscriber_id tagging added in Phase 6.1
 synthesis_outputs(id PK, kind market|company, subject, prompt_version,
@@ -215,12 +216,12 @@ dedicated myfund modal path. `/health` keeps the wrong-key secrets self-test.
 | `myfund_sync` | cron 18:30 Europe/Warsaw + 300s jitter | owner wallets via `MYFUND_API_KEY` env (per-subscriber linking is Phase 6.6); GET `getPortfel.php?portfel=<exact name>&format=json`; myfund caches 5 min server-side (client adds none; poll floor not enforced in 2.3); one `as_of` per portfolio sync (Warsaw today), replace snapshot; apiKey never logged; public → #46 |
 | `nbp_fx_daily` | cron 13:00 Europe/Warsaw Mon-Fri + 600s jitter | NBP table A with date-targeted catch-up over last 5 weekdays (dated endpoint, 404 = no publication; delayed table picked up by later run; per-date commits/savepoints); raw mid tokens preserved; 32 rates `(effectiveDate, CODE, PLN)` upsert; 3 retries |
 | `daily_summary` | cron (after close) | `#daily` gains/losses per linked subscriber |
-| `briefing_daily` | cron 19:00 Europe/Warsaw + 300s jitter | composes per-channel `briefings` payloads (daily/stocks/etfs/bonds/purchased) from fresh synthesis outputs + stale-source notes; missing sections stated in pl/en (never silent); idempotent per date/channel; status composed/empty for delivery #36 |
+| `briefing_daily` | cron 19:00 Europe/Warsaw + 300s jitter | composes per-channel `briefings` payloads (daily/stocks/etfs/bonds/purchased/investors) from fresh synthesis outputs + stale/missing source notes (human-readable, no internal keys/issue numbers); missing sections stated in pl/en user-facing text (never silent); idempotent per date/channel but never overwrites delivery-final rows (statuses: composed/empty from composer, sent/failed from #36); job status partial when all channels empty; subscriber-scoped rows deferred to Phase 6 #60/#63 |
 | `content_cache` | interval 60 min + 240s jitter | URL-hash summary cache for kept articles; unchanged content = cache hit (zero calls); changed content re-summarized via budget gateway (task summary, cheap model); cumulative hit-rate in `settings.content_cache_stats` for `/status` |
 | `synthesis` | interval 60 min + 300s jitter | strong model (`LLM_MODEL_SYNTH` via budget gateway only) over triaged articles + live prices/FX; market summary + watchlist company analyses; `synthesis_outputs` content-hash/TTL cache; strict JSON validation |
 | `triage` | interval 60 min + 180s jitter | cheap model (`LLM_MODEL_TRIAGE`) via budget gateway only; kept/fresh/untriaged articles batched 10 per call; stores ratings in `triage_json`; marks `triaged_at`; `llm_calls` row per call with cost |
 | `prefilter` | interval 60 min + 120s jitter | zero-token rules engine; pending articles (missing/old-version verdict) get one verdict row oldest-first with batch limit (`prefilter_verdicts`); config from `settings.prefilter_config` (merged/validated); kept-only `articles_for_triage()` filters version + freshness + `triaged_at` cursor |
-| `stale_source_check` | cron 21:00 Europe/Warsaw + 300s jitter | computes per-source last date / collected-today / stale flags for gpw_xls, nbp, rss, myfund (calendar-day thresholds 4/5/2/3; stale when age > threshold i.e. N+1 days); logs to `job_runs` (`partial` when any stale); briefing note wiring is Phase 3.8 #35. `run_collection_cycle()` in `app/collectors/orchestration.py` is an operational replay helper (not scheduled); default list derives from `default_jobs()` |
+| `stale_source_check` | cron 21:00 Europe/Warsaw + 300s jitter | computes per-source last date / collected-today / stale flags for gpw_xls, nbp, rss, myfund (calendar-day thresholds 4/5/2/3; stale when age > threshold i.e. N+1 days); logs to `job_runs` (`partial` when any stale); read by briefing composer (#35) for daily stale/missing source notes. `run_collection_cycle()` in `app/collectors/orchestration.py` is an operational replay helper (not scheduled); default list derives from `default_jobs()` |
 
 Registry = declarative `default_jobs()` in `scheduler/jobs.py` (`JobSpec`:
 cron/interval trigger + jitter + retry/backoff); each run inserts a
