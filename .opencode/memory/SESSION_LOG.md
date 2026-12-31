@@ -10,6 +10,38 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — v0.2.0 released: Phase 2 collectors live
+
+**Done:** Bumped version 0.2.0 (PR #89, reviewer PASS-WITH-NOTES; merged
+`4e751ef`) and pushed tag **`v0.2.0`** on `main` after user approval.
+Release pipeline run `52946580598` **all green** (Gates, Package, Create
+GitHub Release, Deploy FTP, Smoke). User restarted the app in DirectAdmin;
+`GET https://marketmind.tomaszbyczek.pl/backend/health` → 200
+`{"status":"ok","db":"ok","secrets":"ok","env":"production","version":"v0.2.0"}`.
+Server deps confirmed installed (`xlrd 2.0.2`, `feedparser 6.0.14`,
+`readability-lxml 0.9`, `lxml 6.2.1`) and owner `MYFUND_API_KEY` added to
+server `backend/.env` before tag; both pending-user-action notes resolved
+and commented on #24. Docs close-out branch `docs/release-v0.2.0`:
+README live v0.2.0, deploy.md status, roadmap 5.1 note, TODO pending rules
+resolved, session log.
+
+**Gotchas:** Server `requirements.txt` was still v0.1.0 before deploy, so
+`pip install -r requirements.txt` initially showed nothing new — explicit
+package install was needed pre-tag. Release smoke matches tag version
+`v0.2.0` (`build_info.json`), not pyproject/FastAPI metadata. Prod first
+boot applied migrations 0002/0003 automatically; `/health` db ok. Scheduled
+jobs (`nbp_fx_daily` 13:00, `rss_fetch` hourly, `gpw_xls_daily` 18:15,
+`myfund_sync` 18:30, `stale_source_check` 21:00 Europe/Warsaw) will fire
+from the restarted Passenger process.
+
+**Branch state:** `main @ 4e751ef` plus tag `v0.2.0`; docs release close-out
+via PR #90; Phase 2 (#10–#16 + #79) done and live.
+
+**Next:** Batch 2 — Phase 3 AI (#28 pre-filter → #29 triage → #30 synthesis
+→ #31 content cache → #35 briefing → #36 Discord delivery; investor-gated
+#32 P/L + #33 suggestions). Watch first prod scheduled runs via logs/job
+status.
+
 ## 2026-12-31 — Collection orchestration implemented (#16; Phase 2 complete)
 
 **Done:** Phase 2.6 (#16) implemented on `feat/collection-orchestration` →

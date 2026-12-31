@@ -30,15 +30,12 @@ criteria; this file lists issue numbers and current state. Project board:
   its sub-issues progress field. Every issue (umbrellas AND sub-issues) is a
   board item; GitHub nests sub-issue rows under their umbrella row.
 - Dependency changes need a manual `pip install -r requirements.txt` in the
-  DirectAdmin app virtualenv before restarting the app. **Pending next
-  release:** `xlrd>=2.0.2` (#11) and `feedparser>=6.0.11`,
-  `readability-lxml>=0.8.1`, `lxml>=5.0` (#12); install before the next tag's
-  restart — tracked in #24. Release smoke matches the served version so a
-  missing module is caught, but prod is down until pip runs.
-- **Pending for prod `myfund_sync`:** add owner `MYFUND_API_KEY` to the
-  server `backend/.env` (never committed; server env currently lacks it) and
-  restart; `myfund_sync` fails fast with "MYFUND_API_KEY is not configured"
-  until present — tracked in #24.
+  DirectAdmin app virtualenv before restarting the app. **Resolved
+  2026-12-31:** Phase 2 deps (`xlrd>=2.0.2`, `feedparser>=6.0.11`,
+  `readability-lxml>=0.8.1`, `lxml>=5.0`) installed before the v0.2.0
+  release; future dependency changes follow the same rule.
+- **Resolved 2026-12-31:** owner `MYFUND_API_KEY` added to server
+  `backend/.env` before the v0.2.0 release; `myfund_sync` has its key.
 - Issue titles prefix with `Phase <n>[.<task>]:` — never `P<n>`; the `P`
   prefix is reserved for priority labels (`P1`/`P2`/`P3`).
 - No admin panel/admin login (ADR 0008): operator tokens, LLMs, models, MCPs,
@@ -85,7 +82,7 @@ criteria; this file lists issue numbers and current state. Project board:
 
 - [ ] #19 — Ops and deployment (chore, P1; backlog) — umbrella; sub-issues
       #42 (CI/CD, open), #43 (rollback drill, open), #44 (monitoring, open);
-      #41 done/closed 2026-12-30 (live `v0.1.0`); 5.5 user-side #48 done/closed
+      #41 done/closed 2026-12-30 (live `v0.1.0`, now `v0.2.0`); 5.5 user-side #48 done/closed
       (tracked under #24)
 
 ## Open — Phase 6 (Discord multi-tenant interface, pivot 2026-12-23)

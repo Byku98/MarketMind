@@ -23,9 +23,9 @@ ETFs and bonds instead of 8 hours of web reading.
   pivot 2026-12-23 (`docs/adr/0007`, `0008`); plan in `docs/tech/roadmap.md`
 - **Phase 1 complete** — FastAPI skeleton, encrypted secrets, DB +
   migrations, `/health` (admin auth removed in Phase 6)
-- **Live:** `v0.1.0` at https://marketmind.tomaszbyczek.pl/backend/health
-  (SEOHost/Passenger, tag-driven FTP deploy)
-- Next: Phase 2 collectors + Phase 6 Discord multi-tenant interface
+- **Live:** `v0.2.0` at https://marketmind.tomaszbyczek.pl/backend/health
+  (SEOHost/Passenger, tag-driven FTP deploy; Phase 2 collectors on board)
+- Next: Phase 3 AI intelligence + Phase 6 Discord multi-tenant interface
 
 ## Development
 
