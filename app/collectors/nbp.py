@@ -14,15 +14,18 @@ import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
+from app.collectors.calendar import recent_weekdays
 from app.scheduler.runner import JobOutcome
 
 SOURCE = "nbp"
 BASE_URL = "https://api.nbp.pl"
+WARSAW = ZoneInfo("Europe/Warsaw")
 USER_AGENT = "MarketMind/0.1 (+https://marketmind.tomaszbyczek.pl)"
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DECIMAL_RE = re.compile(r"^\d+(?:\.\d+)?$")
@@ -183,6 +186,61 @@ def collect_nbp_fx(
     )
 
 
+def collect_nbp_daily_job(
+    conn: sqlite3.Connection,
+    *,
+    today: date | None = None,
+    client: httpx.Client | None = None,
+    fetcher: Callable[..., NbpTable | None] = fetch_nbp_table_a,
+) -> JobOutcome:
+    """Daily entry with date-targeted catch-up over the last 5 weekdays.
+
+    A table not yet published at the 13:00 run is picked up by a later run
+    (next day's lookback) via the dated endpoint; holiday 404s are normal
+    no-data. Per-date savepoints commit each fetched day before the next
+    network call (no write lock held across I/O).
+    """
+    today = today or datetime.now(UTC).astimezone(WARSAW).date()
+    results: dict[str, Any] = {}
+    errors = 0
+    stored_dates = 0
+    no_data = 0
+    for day in recent_weekdays(today):
+        day_iso = day.isoformat()
+        exists = conn.execute(
+            "SELECT 1 FROM fx_rates WHERE date = ? AND source = ? LIMIT 1",
+            (day_iso, SOURCE),
+        ).fetchone()
+        if exists:
+            results[day_iso] = {"skipped_existing": True}
+            continue
+        conn.execute("SAVEPOINT nbp_day")
+        try:
+            outcome = collect_nbp_fx(conn, day=day, client=client, fetcher=fetcher)
+        except Exception as exc:  # noqa: BLE001 - per-date isolation
+            conn.execute("ROLLBACK TO nbp_day")
+            conn.execute("RELEASE nbp_day")
+            errors += 1
+            results[day_iso] = {"error": f"{type(exc).__name__}: {exc}"}
+        else:
+            conn.execute("RELEASE nbp_day")
+            results[day_iso] = outcome.counts
+            if outcome.counts.get("no_data"):
+                no_data += 1
+            elif outcome.counts.get("rates"):
+                stored_dates += 1
+    if errors and stored_dates == 0 and no_data == 0:
+        raise RuntimeError(f"all NBP catch-up dates failed ({errors} errors)")
+    status = "partial" if errors else "ok"
+    return JobOutcome(
+        counts={
+            "dates": results,
+            "totals": {"stored_dates": stored_dates, "no_data": no_data, "errors": errors},
+        },
+        status=status,
+    )
+
+
 def collect_nbp_job(conn: sqlite3.Connection) -> JobOutcome:
-    """Scheduled job entry: collect the latest published NBP table A."""
-    return collect_nbp_fx(conn)
+    """Scheduled job entry: collect latest + catch up missing recent weekdays."""
+    return collect_nbp_daily_job(conn)

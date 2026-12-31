@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import xlrd
 
+from app.collectors.calendar import recent_weekdays
 from app.scheduler.runner import JobOutcome
 from app.symbols.registry import resolve_symbol
 
@@ -351,7 +352,50 @@ def collect_gpw_archive(
     return JobOutcome(counts=counts, status=status)
 
 
-def collect_gpw_daily_job(conn: sqlite3.Connection) -> JobOutcome:
-    """Scheduled job entry: collect today's (Europe/Warsaw) GPW archive."""
-    today = datetime.now(UTC).astimezone(WARSAW).date()
-    return collect_gpw_archive(conn, today)
+def collect_gpw_daily_job(
+    conn: sqlite3.Connection, *, today: date | None = None
+) -> JobOutcome:
+    """Scheduled entry: collect today's GPW archive plus missing recent weekdays.
+
+    A late publication or exhausted retries must not lose a session, so each
+    run checks the last 5 weekdays and fetches any date with no stored GPW
+    prices yet (holiday/no-data days are harmless no-ops). Per-date savepoints
+    commit each fetched day before the next network fetch (no write lock held
+    across I/O) and isolate failures; all-failed raises for the runner retry.
+    Per-date inner status/no_data is kept in ``counts.dates``; the wrapper
+    status is partial only on transport/parse errors.
+    """
+    today = today or datetime.now(UTC).astimezone(WARSAW).date()
+    results: dict[str, Any] = {}
+    errors = 0
+    stored_total = 0
+    attempted = 0
+    for day in recent_weekdays(today):
+        day_iso = day.isoformat()
+        exists = conn.execute(
+            "SELECT 1 FROM prices WHERE source = ? AND date = ? LIMIT 1",
+            (SOURCE, day_iso),
+        ).fetchone()
+        if exists:
+            results[day_iso] = {"skipped_existing": True}
+            continue
+        conn.execute("SAVEPOINT gpw_day")
+        try:
+            outcome = collect_gpw_archive(conn, day)
+        except Exception as exc:  # noqa: BLE001 - per-date isolation
+            conn.execute("ROLLBACK TO gpw_day")
+            conn.execute("RELEASE gpw_day")
+            errors += 1
+            results[day_iso] = {"error": f"{type(exc).__name__}: {exc}"}
+        else:
+            conn.execute("RELEASE gpw_day")
+            results[day_iso] = {**outcome.counts, "status": outcome.status}
+            stored_total += int(outcome.counts.get("totals", {}).get("stored", 0))
+            attempted += 1
+    if errors and attempted == 0 and stored_total == 0:
+        raise RuntimeError(f"all GPW catch-up dates failed ({errors} errors)")
+    status = "partial" if errors else "ok"
+    return JobOutcome(
+        counts={"dates": results, "totals": {"stored": stored_total, "errors": errors}},
+        status=status,
+    )

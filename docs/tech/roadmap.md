@@ -157,9 +157,21 @@ Goal: real data landing in SQLite on a schedule. Depends on Phase 1.
       execution (status, counts, duration, error); owner inspection via
       Discord `/status` (helper ready: `recent_job_runs`; command wiring is
       Phase 6.2 #59). Implemented 2026-12-30 (#15).
-- [ ] **2.6 Collection orchestration** — daily full run sequence + per-source
+- [x] **2.6 Collection orchestration** — daily full run sequence + per-source
       independent schedules; "collected today" flag per source; stale-source
       detection (no data in N days → flag in run log + briefing note).
+      Implemented 2026-12-31 (#16): `app/collectors/orchestration.py`
+      (`collection_status`, `stale_source_check_job`, operational
+      `run_collection_cycle` helper derived from `default_jobs()`, not
+      scheduled); scheduled `stale_source_check` daily 21:00 Europe/Warsaw
+      + 300s jitter (status `partial` when any source stale; calendar-day
+      thresholds gpw 4 / nbp 5 / rss 2 / myfund 3, stale when age exceeds
+      threshold i.e. N+1 days, overridable); collected-today is false on
+      weekends/holidays, RSS freshness = last new article insert; briefing
+      note wiring is Phase 3.8 #35; GPW daily job catches up last 5 weekdays
+      missing from `prices` (per-date commits/savepoints, inner status/no_data
+      recorded); NBP daily job catches up last 5 weekdays via dated endpoint
+      so late publication is picked up by the next run (404 = no_data normal).
 
 Exit criteria: one full run populates prices (GPW + NBP), articles (every
 portal), portfolio snapshots (once key exists) — each independently of the

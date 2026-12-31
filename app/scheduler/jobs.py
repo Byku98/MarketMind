@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.collectors.gpw_xls import collect_gpw_daily_job
 from app.collectors.myfund import collect_myfund_job
 from app.collectors.nbp import collect_nbp_job
+from app.collectors.orchestration import stale_source_check_job
 from app.collectors.rss import collect_rss_job
 from app.scheduler.registry import JobSpec
 
@@ -46,6 +47,15 @@ def default_jobs() -> dict[str, JobSpec]:
             trigger_kwargs={"hour": 13, "minute": 0, "day_of_week": "mon-fri"},
             jitter_seconds=600,
             max_retries=3,
+            base_backoff_seconds=60.0,
+        ),
+        "stale_source_check": JobSpec(
+            name="stale_source_check",
+            func=stale_source_check_job,
+            trigger="cron",
+            trigger_kwargs={"hour": 21, "minute": 0},
+            jitter_seconds=300,
+            max_retries=2,
             base_backoff_seconds=60.0,
         ),
     }

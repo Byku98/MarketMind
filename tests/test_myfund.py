@@ -390,7 +390,13 @@ def test_collect_myfund_job_missing_key_fails_fast(tmp_path, monkeypatch):
 
 def test_myfund_sync_job_registered():
     jobs = default_jobs()
-    assert set(jobs) == {"gpw_xls_daily", "rss_fetch", "myfund_sync", "nbp_fx_daily"}
+    assert set(jobs) == {
+        "gpw_xls_daily",
+        "rss_fetch",
+        "myfund_sync",
+        "nbp_fx_daily",
+        "stale_source_check",
+    }
     spec = jobs["myfund_sync"]
     assert spec.func is myfund.collect_myfund_job
     trigger = build_trigger(spec)

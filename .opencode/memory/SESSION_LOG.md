@@ -10,6 +10,55 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Collection orchestration implemented (#16; Phase 2 complete)
+
+**Done:** Phase 2.6 (#16) implemented on `feat/collection-orchestration` →
+PR #88 (Phase 2 sub-issues #10–#16 all done):
+- `app/collectors/orchestration.py` — `collection_status` computes
+  per-source last_date / age_days / collected_today / stale for `gpw_xls`,
+  `nbp`, `rss`, `myfund` (default stale thresholds 4/5/2/3 days,
+  overridable); `stale_source_check_job` returns partial when any source
+  stale; `run_collection_cycle` runs all collectors with isolated
+  `job_runs` rows + failure isolation.
+- `app/collectors/nbp.py` — `collect_nbp_daily_job` catches up last 5
+  weekdays via dated endpoint (late publication picked up next run; per-date
+  savepoints commit before next fetch); `collect_nbp_job` wraps it.
+- `app/collectors/gpw_xls.py` — `collect_gpw_daily_job` catches up last 5
+  weekdays missing from `prices` (per-date savepoints commit each day before
+  next network fetch — no write lock across I/O; inner status/no_data
+  recorded; all-failed raises).
+- `app/collectors/calendar.py` — shared `recent_weekdays` helper.
+- `app/scheduler/jobs.py` — `stale_source_check` cron 21:00 Europe/Warsaw
+  + 300s jitter, 2 retries (default jobs now 5: gpw_xls_daily, rss_fetch,
+  myfund_sync, nbp_fx_daily, stale_source_check).
+- Tests: `tests/test_orchestration.py` (status thresholds/overrides/
+  missing sources, Warsaw midnight rollover, stale job, cycle failure
+  isolation, GPW catch-up/skips/isolation/all-fail through `run_job`,
+  default cycle list matches registry, job registration);
+  `tests/test_nbp.py` late-publication catch-up; default job sets updated.
+- Docs: roadmap 2.6 checked (Phase 2 complete), architecture module/job
+  rows, TODO index.
+- Verified: ruff clean; pytest 85 passed.
+
+**Gotchas:** stale thresholds are calendar-day based (holiday calendar
+awareness deferred; stale when age > threshold); collected-today is false
+on weekends/holidays by design; RSS freshness = last new article insert;
+`run_collection_cycle` is an operational replay helper, not scheduled;
+briefing-note wiring is Phase 3.8 #35. Review FAIL findings addressed:
+NBP date-targeted catch-up, GPW per-date commits (no write lock across
+network I/O), cycle default list derived from registry, inner status/no_data
+recorded, tests for run_job commit/rollback + midnight rollover.
+
+**Branch state:** `feat/collection-orchestration` → PR #88 (squash);
+production still `v0.1.0` (no release tag yet).
+
+**Next:** Phase 2 complete → Batch 2 Phase 3 AI (#28 pre-filter → #29
+triage → #30 synthesis → #31 content cache → #35 briefing → #36 Discord
+delivery; investor-gated #32 P/L / #33 suggestions). Pending before next
+release (#24): DirectAdmin venv `pip install -r requirements.txt`
+(xlrd, feedparser, readability-lxml, lxml) + add `MYFUND_API_KEY` to
+server `backend/.env` before restart.
+
 ## 2026-12-31 — NBP table A FX collector implemented (#14)
 
 **Done:** Phase 2.4 (#14) implemented on `feat/nbp-fx-collector` → PR #87:

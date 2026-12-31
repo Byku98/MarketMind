@@ -187,6 +187,51 @@ def test_collect_nbp_no_data_for_holiday_is_partial_without_error(tmp_path):
         conn.close()
 
 
+def test_collect_nbp_daily_job_catches_up_late_publication(tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        def sample(day: date) -> bytes:
+            return (
+                f'[{{"table":"A","no":"N","effectiveDate":"{day.isoformat()}",'
+                f'"rates":[{{"code":"USD","mid":4.0}}]}}]'
+            ).encode()
+
+        available = {"2026-12-29", "2026-12-30"}
+        calls: list[str | None] = []
+
+        def fetcher(day=None, client=None):
+            calls.append(day.isoformat() if day else None)
+            if day is None or day.isoformat() not in available:
+                return None
+            return nbp.parse_nbp_table(sample(day))
+
+        first = nbp.collect_nbp_daily_job(
+            conn, today=date(2026, 12, 31), fetcher=fetcher
+        )
+        conn.commit()
+
+        assert first.status == "ok"
+        assert first.counts["totals"] == {"stored_dates": 2, "no_data": 3, "errors": 0}
+        assert [r["date"] for r in conn.execute("SELECT date FROM fx_rates ORDER BY date")] == [
+            "2026-12-29",
+            "2026-12-30",
+        ]
+
+        # Today's table was late; next run catches it via the dated endpoint.
+        available.add("2026-12-31")
+        second = nbp.collect_nbp_daily_job(
+            conn, today=date(2027, 1, 4), fetcher=fetcher
+        )
+        conn.commit()
+        assert second.counts["dates"]["2026-12-31"]["effective_date"] == "2026-12-31"
+        assert second.counts["dates"]["2026-12-30"] == {"skipped_existing": True}
+        dates = [r["date"] for r in conn.execute("SELECT date FROM fx_rates ORDER BY date")]
+        assert dates == ["2026-12-29", "2026-12-30", "2026-12-31"]
+        assert "2026-12-31" in calls
+    finally:
+        conn.close()
+
+
 def test_nbp_fx_job_registered():
     jobs = default_jobs()
     spec = jobs["nbp_fx_daily"]
