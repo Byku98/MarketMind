@@ -12,7 +12,7 @@ Format per entry:
 
 ## 2026-12-31 — Phase 6.1–6.3 multi-tenant Discord core implemented
 
-**Done:** Branch `feat/multitenant-discord` → PR pending (covers #58, #59;
+**Done:** Branch `feat/multitenant-discord` → PR #100 (covers #58, #59;
 partial #60):
 - Migration `0010_multitenant_discord.sql`: subscribers (single-owner partial
   unique index, language, role), subscriber_profiles,
@@ -59,7 +59,7 @@ endpoint URL must be set in Discord Developer Portal using server public key;
 `DISCORD_CHANNEL_ROUTES` is no longer needed with bot provisioning. User
 confirmed bot mode only (no webhook).
 
-**Branch state:** `feat/multitenant-discord`; production `v0.2.0`.
+**Branch state:** `feat/multitenant-discord` → PR #100 (squash); production `v0.2.0`.
 
 **Next:** Reviewer gate, merge; close #58/#59, keep #60 open for fan-out;
 then server env setup (LLM + Discord bot/public key/guild/owner role) and
