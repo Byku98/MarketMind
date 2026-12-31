@@ -32,9 +32,19 @@ Format per entry:
   retries; default jobs now 7; collection cycle excludes prefilter/triage/
   stale.
 - Tests: `tests/test_triage.py` (gateway request/cost/usage-cost override/
-  error logging+redaction, batched ratings + `llm_calls` rows + kept-only
-  gate + cursor, invalid output retry state/cost kept, no direct LLM
-  imports, job registration); 101 passed; ruff clean.
+  error logging+redaction/transaction contract/missing price cost None,
+  batched ratings + `llm_calls` rows + kept-only gate + cursor, strict
+  response validation + code fences, multi-batch failure keeps paid batch,
+  missing config with pending articles, title/content caps, no direct LLM
+  imports across app except budget/collectors, job registration);
+  `tests/test_prefilter.py` digit-variant dedupe coverage; **107 passed**;
+  ruff clean.
+- Review PASS-WITH-NOTES fixes: triage `max_tokens=2500`, reason cap 120,
+  title cap 300; budget parses usage/cost before content validation and logs
+  billed tokens on malformed 200s; ledger requires no open transaction
+  (guard) and commits cost immediately; `httpx.InvalidURL` wrapped; AST
+  guard walks all app modules except budget/collectors; architecture config
+  table adds LLM_PRICE_* and notes global `llm_calls` until Phase 6.1.
 - Docs: roadmap 3.2 checked, architecture budget/triage module + scheduler
   rows, TODO index, #24 pending LLM env note.
 

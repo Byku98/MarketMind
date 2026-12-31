@@ -145,6 +145,16 @@ class LlmBudget:
         temperature: float = 0.0,
         max_tokens: int | None = None,
     ) -> LlmResponse:
+        """Call the configured provider and durably log the cost row.
+
+        Contract: callers must not have an open DB transaction when calling
+        ``chat`` — the ledger row is committed immediately so spend survives a
+        later failure. Pending work must be committed before the call.
+        """
+        if self._conn.in_transaction:
+            raise LlmBudgetError(
+                "LlmBudget.chat requires no open DB transaction; commit pending work first"
+            )
         base_url = (self._settings.llm_base_url or "").strip().rstrip("/")
         api_key = (self._settings.llm_api_key or "").strip()
         if not base_url or not api_key or not model:
@@ -170,7 +180,7 @@ class LlmBudget:
                     response = http.post(url, json=payload, headers=headers)
             else:
                 response = self._client.post(url, json=payload, headers=headers)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             self._log_call(task, model, 0, 0, None)
             raise LlmCallError(
                 f"LLM request failed for task {task!r}: {type(exc).__name__}"
@@ -182,15 +192,20 @@ class LlmBudget:
             )
         try:
             data = response.json()
-            content = data["choices"][0]["message"]["content"]
-            if not isinstance(data, dict) or not isinstance(content, str) or not content.strip():
-                raise (KeyError("content"))
-        except Exception:
+        except ValueError:
+            self._log_call(task, model, 0, 0, None)
+            raise LlmCallError(
+                f"LLM returned non-JSON response for task {task!r}"
+            ) from None
+        if not isinstance(data, dict):
             self._log_call(task, model, 0, 0, None)
             raise LlmCallError(
                 f"LLM returned invalid response shape for task {task!r}"
             ) from None
-        usage = data.get("usage") if isinstance(data, dict) else None
+        response_model = str(data.get("model") or model)
+        # Parse usage/cost before content validation so malformed 200 replies
+        # (e.g. tool-call/null content) still record billed tokens.
+        usage = data.get("usage")
         usage = usage if isinstance(usage, dict) else {}
         try:
             tokens_in = int(usage.get("prompt_tokens", 0) or 0)
@@ -198,7 +213,15 @@ class LlmBudget:
         except (TypeError, ValueError):
             tokens_in, tokens_out = 0, 0
         cost_est = self._cost_est(usage, tokens_in, tokens_out)
-        response_model = str(data.get("model") or model)
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            content = None
+        if not isinstance(content, str) or not content.strip():
+            self._log_call(task, response_model, tokens_in, tokens_out, cost_est)
+            raise LlmCallError(
+                f"LLM returned invalid response shape for task {task!r}"
+            )
         self._log_call(task, response_model, tokens_in, tokens_out, cost_est)
         return LlmResponse(
             content=content,

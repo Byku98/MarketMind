@@ -13,7 +13,12 @@ import httpx
 import pytest
 
 from app.ai import budget, prefilter, triage
-from app.ai.budget import LlmBudget, LlmCallError, LlmNotConfiguredError
+from app.ai.budget import (
+    LlmBudget,
+    LlmBudgetError,
+    LlmCallError,
+    LlmNotConfiguredError,
+)
 from app.config.settings import Settings
 from app.db.connection import connect
 from app.db.migrate import apply_migrations
@@ -348,6 +353,214 @@ def test_triage_module_does_not_talk_to_llm_directly():
     for name in imported:
         assert not any(part in name.lower() for part in forbidden), name
     # budget.py is the gateway and is the only module allowed to import httpx
+    budget_tree = ast.parse(Path(budget.__file__).read_text(encoding="utf-8"))
+    budget_imports = [
+        (node.names[0].name if isinstance(node, ast.Import) else node.module)
+        for node in ast.walk(budget_tree)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+    ]
+    assert "httpx" in budget_imports
+
+
+def test_parse_triage_response_strict_validation_and_code_fences():
+    good = (
+        "```json\n"
+        '{"items":[{"url_hash":"a","relevance":0.5,"sentiment":-0.1,'
+        '"actionability":0.2,"reason":"  r  "}]}\n'
+        "```"
+    )
+    parsed = triage.parse_triage_response(good, ["a"])
+    assert parsed["a"] == {
+        "relevance": 0.5,
+        "sentiment": -0.1,
+        "actionability": 0.2,
+        "reason": "r",
+    }
+    bad_payloads = [
+        "not json",
+        "[]",
+        '{}',
+        '{"items":[]}',
+        '{"items":[{"url_hash":"wrong","relevance":0.5,"sentiment":0,"actionability":0}]}',
+        '{"items":[{"url_hash":"a","relevance":1.1,"sentiment":0,"actionability":0}]}',
+        '{"items":[{"url_hash":"a","relevance":0.5,"sentiment":-2,"actionability":0}]}',
+        '{"items":[{"url_hash":"a","relevance":true,"sentiment":0,"actionability":0}]}',
+        '{"items":[{"url_hash":"a","relevance":0.5,"sentiment":0,"actionability":"x"}]}',
+        '{"items":[{"url_hash":"a","relevance":0.5,"sentiment":0,"actionability":0},'
+        '{"url_hash":"a","relevance":0.5,"sentiment":0,"actionability":0}]}',
+    ]
+    for payload in bad_payloads:
+        with pytest.raises(triage.TriageResponseError):
+            triage.parse_triage_response(payload, ["a"])
+
+
+def test_budget_transaction_contract_and_missing_cost_estimate(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        settings = _settings(
+            monkeypatch,
+            LLM_PRICE_INPUT_PER_MTOK="",
+            LLM_PRICE_OUTPUT_PER_MTOK="",
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": "ok"}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                },
+            )
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        gw = LlmBudget(conn, settings, client=client)
+        conn.execute(
+            "INSERT INTO settings (key, value_json, updated_at) VALUES ('x', '{}', 'now')"
+        )
+        assert conn.in_transaction
+        with pytest.raises(LlmBudgetError, match="open DB transaction"):
+            gw.chat(task="triage", model="m", messages=[])
+        conn.commit()
+        assert conn.execute("SELECT COUNT(*) FROM llm_calls").fetchone()[0] == 0
+
+        response = gw.chat(task="triage", model="m", messages=[])
+        assert response.cost_est is None
+        row = conn.execute("SELECT cost_est FROM llm_calls").fetchone()
+        assert row["cost_est"] is None
+    finally:
+        conn.close()
+
+
+def test_triage_build_messages_caps_title_and_content():
+    messages = triage._build_messages(
+        [
+            {
+                "url_hash": "h",
+                "title": "T" * 1000,
+                "content": "C" * 5000,
+                "summary": None,
+            }
+        ],
+        100,
+    )
+    payload = json.loads(messages[1]["content"])
+    assert len(payload["articles"][0]["title"]) == triage.MAX_TITLE_CHARS
+    assert len(payload["articles"][0]["text"]) == 100
+
+
+def test_run_triage_missing_config_with_pending_articles_raises(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+        source = _source(conn)
+        _article(conn, "a1", source, "Tytuł artykułu giełdowego", when=now - timedelta(minutes=5))
+        conn.commit()
+        _set_prefilter_config(conn, "triage-test-v3")
+        config = prefilter.load_prefilter_config(conn)
+        prefilter.run_prefilter(conn, now=now, config=config)
+        conn.commit()
+        settings = _settings(monkeypatch, LLM_API_KEY="")
+        with pytest.raises(LlmNotConfiguredError):
+            triage.run_triage(conn, settings=settings, now=now)
+        assert conn.execute("SELECT COUNT(*) FROM llm_calls").fetchone()[0] == 0
+        assert prefilter.articles_for_triage(conn, now=now, config=config)[0]["url_hash"] == "a1"
+    finally:
+        conn.close()
+
+
+def test_run_triage_multi_batch_failure_keeps_paid_batch(monkeypatch, tmp_path):
+    conn = _conn(tmp_path)
+    try:
+        now = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+        source = _source(conn)
+        _article(conn, "a1", source, "Tytuł artykułu pierwszego", when=now - timedelta(minutes=20))
+        _article(conn, "a2", source, "Tytuł artykułu drugiego", when=now - timedelta(minutes=10))
+        conn.commit()
+        _set_prefilter_config(conn, "triage-test-v4")
+        config = prefilter.load_prefilter_config(conn)
+        prefilter.run_prefilter(conn, now=now, config=config)
+        conn.commit()
+        settings = _settings(monkeypatch)
+
+        call_state = {"n": 0, "fail_second": True}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            hashes = [a["url_hash"] for a in json.loads(body["messages"][1]["content"])["articles"]]
+            call_state["n"] += 1
+            if call_state["fail_second"] and call_state["n"] == 2:
+                content = '{"items": []}'
+            else:
+                content = json.dumps(
+                    {
+                        "items": [
+                            {
+                                "url_hash": h,
+                                "relevance": 0.9,
+                                "sentiment": 0.1,
+                                "actionability": 0.5,
+                                "reason": "ok",
+                            }
+                            for h in hashes
+                        ]
+                    }
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": content}}],
+                    "usage": {"prompt_tokens": 60, "completion_tokens": 20},
+                },
+            )
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        with pytest.raises(triage.TriageResponseError):
+            triage.run_triage(
+                conn, settings=settings, client=client, now=now, batch_size=1
+            )
+        assert conn.execute("SELECT COUNT(*) FROM llm_calls").fetchone()[0] == 2
+        first = conn.execute(
+            "SELECT triage_json FROM articles WHERE url_hash='a1'"
+        ).fetchone()
+        assert first["triage_json"] is not None
+        second = conn.execute(
+            "SELECT triage_json FROM articles WHERE url_hash='a2'"
+        ).fetchone()
+        assert second["triage_json"] is None
+        assert [
+            r["url_hash"] for r in prefilter.articles_for_triage(conn, now=now, config=config)
+        ] == ["a2"]
+
+        call_state["fail_second"] = False
+        outcome = triage.run_triage(
+            conn, settings=settings, client=client, now=now, batch_size=1
+        )
+        assert outcome.counts["articles"] == 1
+        assert call_state["n"] == 3  # a1 was not re-paid/re-triaged
+    finally:
+        conn.close()
+
+
+def test_only_budget_and_collectors_import_http_or_llm_clients():
+    app_root = Path("app")
+    allowed = {
+        (app_root / "ai" / "budget.py").as_posix(),
+    }
+    forbidden = ("openai", "anthropic", "httpx", "requests")
+    for path in app_root.rglob("*.py"):
+        posix = path.as_posix()
+        if posix in allowed or "/collectors/" in posix:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imported: list[str] = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.extend(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.append(node.module)
+        for name in imported:
+            assert not any(part in name.lower() for part in forbidden), f"{posix}: {name}"
+    # budget.py is the gateway and is the only AI module allowed to import httpx
     budget_tree = ast.parse(Path(budget.__file__).read_text(encoding="utf-8"))
     budget_imports = [
         (node.names[0].name if isinstance(node, ast.Import) else node.module)

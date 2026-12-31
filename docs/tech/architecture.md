@@ -111,7 +111,8 @@ is the single gateway to any model client; nothing else imports an LLM SDK.
 6. **Briefing**: template assembly from live data + synthesis output; routed
    to fixed channels (`#stocks`, `#etfs`, `#bonds`, `#purchased`, `#investors`,
    `#daily`) in subscriber language; empty day degrades with a stated reason
-   (never silent). Cost rows land in `llm_calls` tagged per subscriber.
+   (never silent). Every model call logs a cost row in `llm_calls` (global
+   cost rows until Phase 6.1 adds subscriber tagging).
 7. **Web**: public endpoints derive from public-portfolio data only.
 
 Config path: subscribers configure via Discord slash commands/modals →
@@ -144,8 +145,8 @@ prices(id PK, ticker, exchange, date, close, currency,
 fx_rates(id PK, date, base, quote, rate, source)        -- USD/PLN, EUR/PLN
 briefings(id PK, date, subscriber_id, channel, payload_json, status,
           reason_if_empty)
-llm_calls(id PK, subscriber_id, task, model, tokens_in, tokens_out,
-          cost_est, created_at)
+llm_calls(id PK, task, model, tokens_in, tokens_out, cost_est,
+          created_at)  -- subscriber_id tagging added in Phase 6.1
 job_runs(id PK, job, started_at, finished_at, status, counts_json, error)
 secrets(name PK, subscriber_id NULL, ciphertext, hint, updated_at)
                -- per-subscriber myfund credentials only (ADR 0008)
@@ -175,6 +176,7 @@ global config.
 | `DISCORD_OWNER_ROLE_ID` / `DISCORD_GUILD_ID` | env | owner role / server binding |
 | `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY` | env | OpenRouter first (Q12) |
 | `LLM_MODEL_TRIAGE`, `LLM_MODEL_SYNTH`, `LLM_MODEL_CONFIG` | env | per-task models (Q13) |
+| `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` | env (optional) | USD price fallback for `llm_calls.cost_est` when provider usage has no cost |
 | `APP_*` | env | the rest; secrets never have defaults |
 
 ## 6. Secrets flow (ADR 0008)

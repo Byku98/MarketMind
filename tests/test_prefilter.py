@@ -316,6 +316,23 @@ def test_dedupe_oldest_wins_and_content_hash_is_not_dedupe_key(tmp_path):
             content="same boilerplate body",
             content_hash="fixed-hash",
         )
+        # Digits on both sides and different -> distinct stories, not dedupe.
+        _article(
+            conn,
+            "digits-34",
+            good,
+            "Inflacja wynosi 34 proc rdr",
+            collected_at=now - timedelta(minutes=30),
+            published_at=now - timedelta(minutes=30),
+        )
+        _article(
+            conn,
+            "digits-38",
+            good,
+            "Inflacja wynosi 38 proc rdr",
+            collected_at=now - timedelta(minutes=20),
+            published_at=now - timedelta(minutes=20),
+        )
         conn.commit()
 
         prefilter.run_prefilter(conn, now=now, config=_test_config())
@@ -323,6 +340,9 @@ def test_dedupe_oldest_wins_and_content_hash_is_not_dedupe_key(tmp_path):
         assert prefilter.get_verdict(conn, "original")["decision"] == "kept"
         assert prefilter.get_verdict(conn, "copy")["rule"] == "dedupe"
         assert prefilter.get_verdict(conn, "hash-b")["rule"] != "dedupe"
+        assert prefilter.get_verdict(conn, "digits-34")["decision"] == "kept"
+        assert prefilter.get_verdict(conn, "digits-38")["rule"] != "dedupe"
+        assert prefilter.get_verdict(conn, "digits-38")["decision"] == "kept"
     finally:
         conn.close()
 
