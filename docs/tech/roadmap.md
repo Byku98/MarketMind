@@ -259,7 +259,8 @@ Goal: deployed on SEOHost, updated by tag, observable. Depends on Phase 1–4.
       config; local WSGI-shim smoke (`tests/test_passenger_wsgi.py`) to catch
       env drift. Scaffold + tag-driven FTP workflow landed 2026-12-23; live
       on SEOHost 2026-12-30 (`v0.1.0`, `/health` green; #41 closed,
-      `docs/tech/deploy.md`).
+      `docs/tech/deploy.md`); `v0.2.0` with Phase 2 collectors deployed
+      2026-12-31 (`/health` green).
 - [ ] **5.2 CI/CD** (Q21 — detail deferred "as we go") — gates (ruff, pytest,
       tsc) → build → release artifact → FTP(S) upload-only deploy (never
       touch `data/`, `.env`, `logs/`) → smoke `/health`; credentials as

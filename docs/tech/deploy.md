@@ -1,8 +1,11 @@
 # Deploying MarketMind to SEOHost.pl (shared hosting, Passenger)
 
-Status: **live** — server setup done, `v0.1.0` deployed 2026-12-30 and
-`/health` green (Phase 5.1/#41 and 5.5/#48). Remaining Phase 5: CI/CD exit
-(#42), rollback drill (#43), monitoring (#44).
+Status: **live** — `v0.2.0` deployed 2026-12-31 (`/health` green: Phase 2
+collectors, scheduler, migrations 0002/0003, seed catalog). Server deps
+(`xlrd`, `feedparser`, `readability-lxml`, `lxml`) installed in the
+DirectAdmin venv and owner `MYFUND_API_KEY` present in `backend/.env`.
+Phase 5.1/#41 and 5.5/#48 done; remaining Phase 5: CI/CD exit (#42),
+rollback drill (#43), monitoring (#44).
 Follows the NetVisor precedent on the same host; `marketmind.tomaszbyczek.pl`
 is live with TLS in DirectAdmin.
 
