@@ -10,6 +10,43 @@ Format per entry:
 **Next:** entry points for the next session
 ```
 
+## 2026-12-31 — Synthesis tier implemented (#30)
+
+**Done:** Phase 3.3 (#30) implemented on `feat/synthesis-tier` → PR #93:
+- `app/ai/synthesis.py` + migration `0005_synthesis_outputs.sql` — strong
+  model (`LLM_MODEL_SYNTH` via budget gateway, `task="synthesis"`) generates
+  market summary + watchlist company analyses from triaged articles ONLY
+  (`triage_json IS NOT NULL`, top 20 by relevance) + live Phase 2 data
+  (latest GPW index closes, NBP USD/EUR rates, per-company price history);
+  prompt templates versioned (`synthesis-v1`); strict JSON output
+  `{text,key_points,risks}` validation; outputs cached by sha256 input +
+  prompt_version with TTL (6h default) in `synthesis_outputs`; cache hit
+  skips model call; new input/expiry regenerates; invalid output raises
+  without caching while cost stays in `llm_calls`; empty work skips without
+  needing config; `get_latest_synthesis` helper for briefing composer.
+- Watchlist resolution: explicit → settings `synthesis_watchlist` JSON →
+  holdings stock ticker fallback (max 10).
+- `app/scheduler/jobs.py` — `synthesis` interval 60 min + 300s jitter,
+  2 retries; default jobs now 8; collection cycle excludes AI jobs.
+- Tests: `tests/test_synthesis.py` (triaged-only prompt payload, market +
+  company generation/costs, cache hit/input change/TTL expiry, invalid
+  output, empty skip/missing config, watchlist resolution, job
+  registration); migration tests 0005; **116 passed**; ruff clean.
+- Docs: roadmap 3.3 checked, architecture module/DB sketch/scheduler rows,
+  TODO index.
+
+**Gotchas:** `synthesis_outputs` cache key is input hash + prompt version;
+TTL 6h default; strong model sees only triaged articles + market data (raw
+untriaged articles never in prompt). `synthesis_watchlist` settings JSON
+falls back to held stock tickers when unset. Strong model config
+`LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL_SYNTH` pending on prod (#24 note).
+
+**Branch state:** `feat/synthesis-tier` → PR #93 (squash); production
+`v0.2.0`.
+
+**Next:** Batch 2 — #31 content cache, #35 briefing composer, #36 Discord
+delivery; investor-gated #32/#33.
+
 ## 2026-12-31 — Triage tier implemented (#29)
 
 **Done:** Phase 3.2 (#29) implemented on `feat/triage-tier` → PR #92:
